@@ -14,3 +14,4 @@
 "aqua:earendil-works/pi" = "latest"
 "npm:@kaitranntt/ccs" = "latest"
 "npm:@github/copilot" = "latest"
+"npm:@deepseek-ai/dsh" = "0.2.2-rc.5"

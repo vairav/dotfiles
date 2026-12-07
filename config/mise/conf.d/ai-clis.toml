@@ -4,7 +4,8 @@
 # tools or its entry would win.
 #
 # opencode and pi are prebuilt binaries (aqua backend) and need no Node. ccs is
-# npm only. The npm backend keeps it in its own folder, so a Node bump does not
+# npm only, and so are kimi and qwen (moved off Homebrew 2026-12-05, so Homebrew
+# no longer pulls in its own node). The npm backend keeps it in its own folder, so a Node bump does not
 # break it. mise owns the versions: do not run `opencode upgrade`, `pi update`
 # without flags, or `ccs update`. macos/brew-autoupgrade.sh runs `mise upgrade`
 # for every tool listed here. Which model each lane uses is not set here. That
@@ -15,3 +16,5 @@
 "npm:@kaitranntt/ccs" = "latest"
 "npm:@github/copilot" = "latest"
 "npm:@deepseek-ai/dsh" = "0.2.2-rc.5"
+"npm:@moonshot-ai/kimi-code" = "latest"
+"npm:@qwen-code/qwen-code" = "latest"

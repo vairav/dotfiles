@@ -8,8 +8,6 @@
 # Usage: brew bundle --file=Brewfile.ai.personal
 
 # CLI agents
-brew "qwen-code"
-brew "kimi-code"
 
 # Block Goose (CLI)
 # Was tap "block/goose" - that tap is gone (the clone 404s) and the CLI now

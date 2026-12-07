@@ -1,0 +1,20 @@
+# Node and the release delay for every mise tool. rcm links this file to
+# ~/.config/mise/conf.d/node.toml. mise loads conf.d fragments before
+# ~/.config/mise/config.toml, so that file must not name node or its entry wins.
+#
+# Node comes from mise only, never from Homebrew (Vairav, 2026-12-05). mise
+# installs the official nodejs.org build, signed with the Node.js Foundation's
+# Developer ID. macOS keeps a Local Network permission across updates for that
+# signature; Homebrew's ad hoc signed node lost it on every upgrade (scout, 12-05).
+# "26" pins the major (the current LTS). macos/brew-autoupgrade.sh runs
+# `mise upgrade` every evening, which moves minor and patch releases.
+#
+# minimum_release_age holds back any release younger than 5 days, for Node and
+# every npm, aqua and other tool mise installs, as a guard against supply-chain
+# attacks that are usually caught within days.
+[settings]
+minimum_release_age = "5d"
+
+[tools]
+node = "26"
+"npm:@bitwarden/cli" = "latest"

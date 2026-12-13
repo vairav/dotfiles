@@ -10,11 +10,15 @@
 # without flags, or `ccs update`. macos/brew-autoupgrade.sh runs `mise upgrade`
 # for every tool listed here. Which model each lane uses is not set here. That
 # lives in the private lanes file.
+#
+# The coding-agent CLIs the AI lanes run (kimi, qwen, opencode, pi, copilot) opt out of the 5-day
+# minimum_release_age in node.toml with minimum_release_age = "0d", because they move fast and the
+# lanes need their newest models and fixes (Vairav, 2026-12-13). Everything else keeps the delay.
 [tools]
-"aqua:anomalyco/opencode" = "latest"
-"aqua:earendil-works/pi" = "latest"
+"aqua:anomalyco/opencode" = { version = "latest", minimum_release_age = "0d" }
+"aqua:earendil-works/pi" = { version = "latest", minimum_release_age = "0d" }
 "npm:@kaitranntt/ccs" = "latest"
-"npm:@github/copilot" = "latest"
+"npm:@github/copilot" = { version = "latest", minimum_release_age = "0d" }
 "npm:@deepseek-ai/dsh" = "0.2.2-rc.5"
-"npm:@moonshot-ai/kimi-code" = "latest"
-"npm:@qwen-code/qwen-code" = "latest"
+"npm:@moonshot-ai/kimi-code" = { version = "latest", minimum_release_age = "0d" }
+"npm:@qwen-code/qwen-code" = { version = "latest", minimum_release_age = "0d" }

@@ -8,3 +8,12 @@ mouse = "Middle"
 [selection]
 save_to_clipboard = true
 semantic_escape_chars = ",│`|:\"' ()[]{}<>"
+
+# URL clicks. Outside tmux a plain click opens the link in the default browser.
+# Inside tmux (mouse on) tmux owns the mouse, so hold Shift while clicking.
+[[hints.enabled]]
+regex = "(ipfs:|ipns:|magnet:|mailto:|gemini://|gopher://|https://|http://|news:|file:|git://|ssh:|ftp://)[^\u0000-\u001f\u007f-\u009f<>\"\\s{-}\\^⟨⟩`\\\\]+"
+hyperlinks = true
+post_processing = true
+command = "open"
+mouse = { enabled = true }

@@ -15,5 +15,5 @@ cask "tradingview"
 cask "thinkorswim"              # Schwab (ex-TD Ameritrade) trading platform
 
 # Plain-text accounting
-brew "beancount"
-brew "fava"                     # Web UI for beancount
+# beancount: from mise: tag-macos/config/mise/conf.d/python-tools.toml (Homebrew drops the Python its apps are built on, 2026-12-20)
+# fava: from mise: tag-macos/config/mise/conf.d/python-tools.toml (Homebrew drops the Python its apps are built on, 2026-12-20)

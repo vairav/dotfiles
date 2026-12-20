@@ -11,7 +11,7 @@ brew "oh-my-posh"
 # Git tools (heavy/rare)
 brew "git-flow"
 brew "git-secrets"
-brew "git-filter-repo"
+# git-filter-repo: from mise: tag-macos/config/mise/conf.d/python-tools.toml (Homebrew drops the Python its apps are built on, 2026-12-20)
 brew "bfg"
 brew "hub"
 
@@ -84,4 +84,4 @@ cask "macfuse"                  # FUSE support for macOS
 # Misc dev tools
 brew "autoconf"
 brew "pandoc"
-brew "rich-cli"                 # Rich text CLI output
+# rich-cli: from mise: tag-macos/config/mise/conf.d/python-tools.toml (Homebrew drops the Python its apps are built on, 2026-12-20)

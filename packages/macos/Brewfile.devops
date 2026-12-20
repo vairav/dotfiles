@@ -4,7 +4,7 @@
 # Usage: brew bundle --file=Brewfile.devops
 
 # AWS
-brew "awscli"
+# awscli: from mise: tag-macos/config/mise/conf.d/python-tools.toml (Homebrew drops the Python its apps are built on, 2026-12-20)
 cask "aws-vault-binary"         # AWS credentials manager (renamed upstream)
 
 # Terraform
@@ -21,7 +21,7 @@ brew "terragrunt"               # Terraform workflow tool
 # repo's own mise.toml. tfswitch went the same way.
 
 # Configuration Management
-brew "ansible"
+# ansible: from mise: tag-macos/config/mise/conf.d/python-tools.toml (Homebrew drops the Python its apps are built on, 2026-12-20)
 
 # Secrets
 brew "sops"                     # Secrets management - Encrypt / decrypt files

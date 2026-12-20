@@ -180,17 +180,15 @@ upgrade() {
     fi
   done
 
-  # Coding-agent CLIs that mise owns (config/mise/conf.d/ai-clis.toml).
-  # `mise exec` puts the global Node on PATH, which the npm backend needs.
-  local ai_clis="$HOME/.config/mise/conf.d/ai-clis.toml" tools=()
-  if command -v mise >/dev/null && [[ -f "$ai_clis" ]]; then
-    while IFS= read -r t; do tools+=("$t"); done < <(sed -n 's/^"\([^"]*\)" *=.*/\1/p' "$ai_clis")
-    if (( ${#tools[@]} )); then
-      step "Upgrading coding-agent CLIs: ${tools[*]}"
-      run mise exec -- mise upgrade "${tools[@]}" || needs_you+=("coding-agent CLIs (mise upgrade)")
-    else
-      needs_you+=("coding-agent CLIs (no tools read from $ai_clis)")
-    fi
+  # Every tool mise owns globally (config/mise/conf.d/*.toml, tag-macos python-tools.toml),
+  # each inside its own pin: node stays on its major, the uv-built Python tools keep their
+  # uvx_args. Until 2026-12-20 this upgraded only the coding-agent CLIs, so Node and the
+  # Python tools never moved here although their files said they did. --cd "$HOME" keeps a
+  # project's local mise.toml out of it. `mise exec` puts the global Node on PATH, which the
+  # npm backend needs.
+  if command -v mise >/dev/null; then
+    step "Upgrading mise tools"
+    run mise --cd "$HOME" exec -- mise --cd "$HOME" upgrade || needs_you+=("mise tools (mise upgrade)")
   fi
 
   step "Removing old versions"

@@ -1,0 +1,36 @@
+# Python command-line tools on the Macs, from mise instead of Homebrew. rcm links
+# this file to ~/.config/mise/conf.d/python-tools.toml on hosts tagged macos.
+#
+# Why (Vairav, 2026-12-20): Homebrew builds each Python app's virtualenv on its own
+# python@3.x and removes that Python on a later upgrade. On 2026-12-20 bean-check
+# and bean-query (beancount, beanquery), git-filter-repo and rich all failed with
+# "bad interpreter" because python@3.14 and python@3.13 were gone.
+#
+# Each tool gets its own virtualenv, built by uv on a Python that uv downloads and
+# keeps itself (--managed-python), pinned to the 3.14 line (--python 3.14). uv
+# never removes that Python on its own, so neither brew upgrades nor a system
+# Python change can break these tools. macos/brew-autoupgrade.sh runs
+# `mise upgrade` every evening, which rebuilds a tool with the same flags.
+# The tools must not also be in a Brewfile (packages/macos), or Homebrew's copy
+# comes back first on PATH.
+[tools]
+# One Python for scripts and launchd jobs, from mise's prebuilt builds. Point a
+# launchd job at ~/.local/share/mise/installs/python/3.14/bin/python3: the 3.14
+# link follows patch upgrades, and no brew upgrade can remove it.
+python = "3.14"
+"pipx:beancount" = { version = "latest", uvx_args = "--managed-python --python 3.14" }
+"pipx:beanquery" = { version = "latest", uvx_args = "--managed-python --python 3.14" }
+"pipx:fava" = { version = "latest", uvx_args = "--managed-python --python 3.14" }
+"pipx:git-filter-repo" = { version = "latest", uvx_args = "--managed-python --python 3.14" }
+"pipx:rich-cli" = { version = "latest", uvx_args = "--managed-python --python 3.14" }
+# nvr --version imports pkg_resources, which setuptools 81 and later no longer ship.
+"pipx:neovim-remote" = { version = "latest", uvx_args = "--managed-python --python 3.14 --with setuptools<81" }
+# The ansible community package brings the collections (community.general,
+# community.docker, ansible.posix); ansible-playbook and the other commands come
+# from ansible-core, hence --with-executables-from. The --with libraries are the
+# ones the homelab and fleet roles use on the controller, which Homebrew's ansible
+# bundled: passlib and bcrypt (password_hash), netaddr (ipaddr), jmespath
+# (json_query), dnspython (dig), docker, requests, paramiko and xmltodict.
+"pipx:ansible" = { version = "latest", uvx_args = "--managed-python --python 3.14 --with-executables-from ansible-core --with passlib --with bcrypt --with netaddr --with jmespath --with dnspython --with docker --with requests --with paramiko --with xmltodict" }
+# AWS CLI v2 ships as a self-contained build (aqua), with no Python of ours.
+"aqua:aws/aws-cli" = "latest"

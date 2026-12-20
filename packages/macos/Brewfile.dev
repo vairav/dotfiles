@@ -25,7 +25,7 @@ brew "starship"
 
 # Editors
 brew "neovim"
-brew "neovim-remote"            # Open files in existing nvim instance
+# neovim-remote: from mise: tag-macos/config/mise/conf.d/python-tools.toml (Homebrew drops the Python its apps are built on, 2026-12-20)
 
 # Git tools
 brew "git-extras"
@@ -47,7 +47,7 @@ brew "xh"
 # Languages and runtimes (light)
 brew "mise"                     # Runtime version manager (replaces asdf, nvm, pyenv)
 brew "python"
-brew "pipx"
+# pipx: not used; mise builds Python tools with uv (2026-12-20)
 brew "shellcheck"
 
 # Code editors

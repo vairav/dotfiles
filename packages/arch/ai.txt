@@ -2,5 +2,6 @@
 
 # CLI agents
 claude-code
-opencode-bin
+# opencode is not here: mise owns it (config/mise/conf.d/ai-clis.toml), as on macOS.
+# The AUR opencode-bin lagged far behind and conflicts with the extra package opencode.
 # kimi-code          # TODO: verify AUR package name before enabling

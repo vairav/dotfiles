@@ -16,9 +16,10 @@
 # Never disturbs: a cask whose app is open is skipped (brew would quit it), tmux
 # is skipped while a tmux server runs (a new client against an old server can
 # refuse to talk to it), casks marked auto_updates are left to their own
-# updaters (no --greedy), and nothing waits on a password (launchd has no
-# terminal, so a cask that needs sudo fails fast and is listed as needing you).
-# Pinned formulae (brew pin) are left alone by brew itself.
+# updaters (HOMEBREW_NO_UPGRADE_AUTO_UPDATES_CASKS below; no --greedy), and
+# nothing waits on a password (launchd has no terminal, so a cask that needs sudo
+# fails fast and is listed as needing you). Pinned formulae and casks (`brew pin`,
+# `brew pin --cask`) are left alone by brew itself.
 #
 # A failed run (brew update failed, so nothing was upgraded) shows a dialog that
 # stays until dismissed and does not count as a good run, so the next evening
@@ -50,6 +51,11 @@ done
 unset _p
 export PATH="$BREW_PREFIX/bin:$BREW_PREFIX/sbin:/usr/bin:/bin:/usr/sbin:/sbin"
 export HOMEBREW_NO_ENV_HINTS=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+# Homebrew 7 reads the version inside an auto_updates app and lists it as outdated when
+# it is older than the cask, so without this the job upgraded self-updating apps (it
+# tried newer Proxyman versions on every run from 2026-12-01). Set here, not in
+# brew.env, because launchd reads a different user config folder than a terminal.
+export HOMEBREW_NO_UPGRADE_AUTO_UPDATES_CASKS=1
 
 LABEL="local.vairav.brew-autoupgrade"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
@@ -142,14 +148,19 @@ upgrade() {
     return 1
   fi
 
+  # Pinned packages are still outdated to brew, and `brew upgrade` of a pinned one fails,
+  # so pins (Proxyman held at its last covered version since 2026-11-23) would land in
+  # "Needs you" on every run. The JSON's pinned field leaves them out, and it names each
+  # package exactly as `brew upgrade` takes it.
   local formulae=() held=() needs_you=() done_count=0 f c
   while IFS= read -r f; do
     [[ -z "$f" ]] && continue
     if [[ "${f##*/}" == tmux ]] && pgrep -qx tmux; then held+=("tmux"); continue; fi
     formulae+=("$f")
-  done < <(brew outdated --formula --quiet)
+  done < <(brew outdated --formula --json=v2 | jq -r '.formulae[] | select(.pinned | not) | .name')
   local casks=()
-  while IFS= read -r c; do [[ -n "$c" ]] && casks+=("$c"); done < <(brew outdated --cask --quiet)
+  while IFS= read -r c; do [[ -n "$c" ]] && casks+=("$c"); done < <(
+    brew outdated --cask --json=v2 | jq -r '.casks[] | select(.pinned | not) | .name')
 
   local start_msg="Upgrading ${#formulae[@]} tools and checking ${#casks[@]} apps. This can take 10 minutes."
   (( ${#formulae[@]} + ${#casks[@]} )) || start_msg="Everything is current. Cleaning up."
@@ -160,7 +171,11 @@ upgrade() {
     step "Upgrading tools: ${formulae[*]}"
     local log_offset failed=()
     log_offset=$(stat -f %z "$LOG")
-    if run brew upgrade --formula "${formulae[@]}"; then
+    # brew also upgrades outdated dependents of what it upgrades, which would pull in a
+    # held tmux (libevent is a dependency of it), so that check is off while tmux is held.
+    local no_dependents=()
+    [[ " ${held[*]} " == *" tmux "* ]] && no_dependents=(env HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1)
+    if run ${no_dependents[@]+"${no_dependents[@]}"} brew upgrade --formula "${formulae[@]}"; then
       done_count=${#formulae[@]}
     else
       # brew keeps going past a broken formula (a link conflict, say) and fails

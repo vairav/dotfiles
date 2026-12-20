@@ -216,7 +216,9 @@ install_brewfile_individually() {
         mas_id="$(echo "$mas_id" | tr -cd '0-9')"
         [[ -z "$mas_id" ]] && continue
         mas_name="$(echo "$mas_line" | sed -E 's/^[[:space:]]*mas "([^"]+)".*/\1/')"
-        mas list 2>/dev/null | grep -q "^$mas_id " && continue
+        # A here-string, not a pipe: under pipefail grep -q can exit before mas
+        # finishes writing, and the pipe then reports failure for a found app.
+        grep -q "^$mas_id " <<<"$(mas list 2>/dev/null)" && continue
         mas install "$mas_id" </dev/null >/dev/null 2>&1 \
             || FAILED_PKGS+=("app $mas_name ($mas_id) - may need a one-time 'Get' in the App Store")
     done < <(grep -E '^[[:space:]]*mas ' "$brewfile")
@@ -253,9 +255,15 @@ install_macos() {
     # Adopt apps that are already in /Applications rather than failing on them.
     # A hand-installed app (1Password here) otherwise blocks its cask on EVERY
     # run forever - brew refuses to overwrite an artifact it does not own, so
-    # the machine can never converge. --adopt only takes over an artifact that
-    # is identical to the one being installed, so it cannot clobber anything.
+    # the machine can never converge. --adopt leaves the app bundle untouched. It
+    # refuses an app whose version differs from the cask's, except for a cask
+    # marked auto_updates, which it adopts whatever version is there.
     export HOMEBREW_CASK_OPTS="${HOMEBREW_CASK_OPTS:-} --adopt"
+
+    # brew bundle upgrades outdated casks, and Homebrew 7 counts a self-updating
+    # (auto_updates) app as outdated when its own version is older than the cask.
+    # Leave those to their own updaters, as the evening job does.
+    export HOMEBREW_NO_UPGRADE_AUTO_UPDATES_CASKS=1
 
     info "Updating Homebrew..."
     if [[ "$DRY_RUN" == "false" ]]; then

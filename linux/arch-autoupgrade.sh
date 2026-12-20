@@ -232,6 +232,18 @@ needs_restart() {
 
 # --- Daily run ----------------------------------------------------------------
 
+# The catch-up run after a machine was off (Persistent=true) can start before DNS
+# answers, even after network-online.target: on 2026-12-19 both desks failed every
+# mirror with "Could not resolve host" seconds after boot. Wait about 5 minutes.
+wait_for_dns() {
+  local i
+  for ((i = 0; i < 30; i++)); do
+    getent hosts archlinux.org >/dev/null 2>&1 && return 0
+    sleep 10
+  done
+  return 1
+}
+
 run() {
   exec 9>/run/arch-autoupgrade.lock
   flock -n 9 || { log "another run is in progress"; exit 0; }
@@ -242,6 +254,11 @@ run() {
 
   if [[ -f "$STATE/history" && "$STATE/history" -nt "$STATE/last-good" ]]; then
     notify critical "Held packages were rolled back" "$(tail -1 "$STATE/history")"
+  fi
+
+  if ! wait_for_dns; then
+    log "no DNS after about 5 minutes, nothing upgraded; the next timer run tries again"
+    exit 1
   fi
 
   if ! news_gate; then
@@ -306,6 +323,7 @@ promote() {
   pkgs="$(ignored_pkgs)"
   [[ -n "$pkgs" ]] || { log "nothing is held in /etc/pacman.conf"; exit 0; }
   pacman -Sy >/dev/null
+  # shellcheck disable=SC2337 # pacman's exit status counts here, and its few lines never hit SIGPIPE
   if ! pacman -Qu $pkgs 2>/dev/null | grep -q .; then
     log "the held packages have no newer version"; exit 0
   fi
@@ -375,9 +393,9 @@ health() {
 
 # Prints why the driver looks broken in this boot, or nothing.
 driver_problem() {
-  if journalctl -b -k --no-pager | grep -q -E 'Flip event timeout|NVRM: Xid'; then
+  if grep -q -E 'Flip event timeout|NVRM: Xid' < <(journalctl -b -k --no-pager); then
     echo "NVIDIA flip timeouts or Xid errors in the kernel log"
-  elif ignored_pkgs | grep -q '^nvidia' && [[ ! -e /proc/driver/nvidia/version ]]; then
+  elif grep -q '^nvidia' < <(ignored_pkgs) && [[ ! -e /proc/driver/nvidia/version ]]; then
     echo "the NVIDIA kernel module is not loaded"
   fi
 }

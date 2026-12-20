@@ -41,7 +41,14 @@
 #
 set -euo pipefail
 
-export PATH="/opt/homebrew/bin:/opt/homebrew/sbin:/usr/bin:/bin:/usr/sbin:/sbin"
+# Homebrew lives in /opt/homebrew on Apple Silicon and in /usr/local on Intel (the
+# same probe as install.sh).
+BREW_PREFIX=/opt/homebrew
+for _p in "${HOMEBREW_PREFIX:-}" /opt/homebrew /usr/local; do
+  if [[ -n "$_p" && -x "$_p/bin/brew" ]]; then BREW_PREFIX=$_p; break; fi
+done
+unset _p
+export PATH="$BREW_PREFIX/bin:$BREW_PREFIX/sbin:/usr/bin:/bin:/usr/sbin:/sbin"
 export HOMEBREW_NO_ENV_HINTS=1 HOMEBREW_NO_INSTALL_CLEANUP=1
 
 LABEL="local.vairav.brew-autoupgrade"
@@ -188,7 +195,10 @@ upgrade() {
   # npm backend needs.
   if command -v mise >/dev/null; then
     step "Upgrading mise tools"
-    run mise --cd "$HOME" exec -- mise --cd "$HOME" upgrade || needs_you+=("mise tools (mise upgrade)")
+    # MISE_EXEC_AUTO_INSTALL=false: `mise exec` must not install missing global tools,
+    # such as the coding-agent CLIs that setup leaves off work machines.
+    run env MISE_EXEC_AUTO_INSTALL=false mise --cd "$HOME" exec -- mise --cd "$HOME" upgrade \
+      || needs_you+=("mise tools (mise upgrade)")
   fi
 
   step "Removing old versions"
@@ -200,12 +210,24 @@ upgrade() {
   # bean-query broke that way unnoticed when Homebrew removed python@3.14. Anything here
   # goes into the evening alert.
   step "Checking that the tools still start"
-  local broken=() c f first interp
-  for c in python3 node bean-check bean-query fava ansible-playbook ansible-lint yamllint aws git-filter-repo rich nvr; do
+  local broken=() c f first interp ver
+  for c in python3 node go uv deno bean-check bean-query fava ansible-playbook ansible-lint yamllint aws git-filter-repo rich nvr pre-commit ranger http pipenv yt-dlp speedtest-cli oci; do
     PATH="$HOME/.local/share/mise/shims:$PATH" command -v "$c" >/dev/null || continue
-    PATH="$HOME/.local/share/mise/shims:$PATH" "$c" --version </dev/null >/dev/null 2>&1 || broken+=("$c")
+    # go has no --version flag; it prints its version with `go version`. launchd sets no
+    # TERM, and ranger dies in curses setup without one, so the probe passes TERM=dumb.
+    ver=--version; [[ $c == go ]] && ver=version
+    PATH="$HOME/.local/share/mise/shims:$PATH" TERM="${TERM:-dumb}" "$c" "$ver" </dev/null >/dev/null 2>&1 || broken+=("$c")
   done
-  for f in /opt/homebrew/bin/*; do
+  # A tool the global mise config asks for but mise could not install (a failed
+  # upgrade rebuild, say) has no shim, so the loop above skips it: name it here. Not
+  # the coding-agent CLIs (ai-clis.toml): setup leaves those off work machines.
+  if command -v mise >/dev/null; then
+    local missing
+    missing=$(mise --cd "$HOME" ls --global --missing --no-header 2>/dev/null |
+      awk '!/ai-clis\.toml/ {printf "%s ", $1}')
+    [[ -n $missing ]] && broken+=("not installed by mise: ${missing% }")
+  fi
+  for f in "$BREW_PREFIX"/bin/*; do
     [[ -f $f ]] || continue
     IFS= read -r first <"$f" 2>/dev/null || continue
     [[ $first == '#!'* ]] || continue

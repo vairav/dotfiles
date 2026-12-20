@@ -1,0 +1,46 @@
+# ~/.zprofile on the Macs: read by login shells only, after /etc/zprofile and
+# before ~/.zshrc. rcm links this file on hosts tagged macos; the Linux desks
+# get no ~/.zprofile from the dotfiles.
+#
+# Installers append to this file (Homebrew, MacPorts, Kiro, Codex and the
+# Hermes Agent have so far). It is a link into the dotfiles repo, so their
+# edits show up in `git status` there: keep the lines worth keeping, and move
+# each new block above the mise block at the end.
+#
+# Brought under the dotfiles on 2026-12-20 with the lines titan had then. The
+# Homebrew and MacPorts lines are guarded so a Mac without them stays quiet.
+
+# Kiro CLI pre block. Keep at the top of this file.
+[[ -f "${HOME}/Library/Application Support/kiro-cli/shell/zprofile.pre.zsh" ]] && builtin source "${HOME}/Library/Application Support/kiro-cli/shell/zprofile.pre.zsh"
+
+# Homebrew: /opt/homebrew on Apple Silicon, /usr/local on Intel.
+if [[ -x /opt/homebrew/bin/brew ]]; then
+  eval "$(/opt/homebrew/bin/brew shellenv)"
+elif [[ -x /usr/local/bin/brew ]]; then
+  eval "$(/usr/local/bin/brew shellenv)"
+fi
+
+# MacPorts Installer addition on 2025-02-25_at_11:13:16: adding an appropriate PATH variable for use with MacPorts.
+[[ -d /opt/local/bin ]] && export PATH="/opt/local/bin:/opt/local/sbin:$PATH"
+# Finished adapting your PATH environment variable for use with MacPorts.
+
+# Kiro CLI post block. Keep at the bottom of this file.
+[[ -f "${HOME}/Library/Application Support/kiro-cli/shell/zprofile.post.zsh" ]] && builtin source "${HOME}/Library/Application Support/kiro-cli/shell/zprofile.post.zsh"
+
+# Hermes Agent command
+case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac
+
+# >>> Codex installer >>>
+# Guarded like the Hermes line above, so ~/.local/bin is on PATH once.
+case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac
+# <<< Codex installer <<<
+
+# mise's shims first, and last in this file. /etc/zprofile runs path_helper,
+# which moves the system folders ahead of what ~/.zshenv put first, and the
+# Homebrew line above puts /opt/homebrew/bin ahead too, so without this a
+# login shell found Homebrew's python3 before mise's (2026-12-20). The same
+# line as in ~/.zshenv: it moves the shims to the front even when PATH already
+# has them. Interactive shells then run `mise activate` from ~/.zshrc, which
+# puts the real install folders ahead of the shims.
+path=("$HOME/.local/share/mise/shims" ${path:#$HOME/.local/share/mise/shims})
+export PATH

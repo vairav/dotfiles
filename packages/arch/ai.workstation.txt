@@ -11,7 +11,8 @@ ollama
 
 # CLI agents (extended)
 # openai-codex-git  # AUR build issues, install manually if needed
-qwen-code
+# qwen is not here: mise owns it (config/mise/conf.d/ai-clis.toml). The extra package
+# qwen-code now needs nodejs-lts-krypton, which conflicts with nodejs (2026-12-19).
 codename-goose-bin
 
 # TUI libraries

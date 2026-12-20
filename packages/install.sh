@@ -653,7 +653,10 @@ install_packages_from_file() {
     local to_install=()
 
     for pkg in "${packages[@]}"; do
-        if pacman -Q "$pkg" &>/dev/null; then
+        # An AUR "-bin" entry is met by the repo build of the same app: plutus has
+        # legcord from chaotic-aur and telegram-desktop from extra, and installing
+        # the -bin package next to it is a conflict that stops the run (2026-12-19).
+        if pacman -Q "$pkg" &>/dev/null || { [[ "$pkg" == *-bin ]] && pacman -Q "${pkg%-bin}" &>/dev/null; }; then
             installed+=("$pkg")
         else
             to_install+=("$pkg")

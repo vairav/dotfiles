@@ -23,10 +23,14 @@
 # from the 1Password item bank-sync-ntfy-topic), the same path the home-lab
 # health checks use. Desktop notifications carry the details.
 #
-# Held packages (the kernel and NVIDIA set on plutus) move only with --promote,
-# run by hand. It upgrades them and reboots. A boot-time health check reads the
-# kernel log a minute after boot (no login needed, because a broken driver can
-# leave the login screen black): driver loaded, no flip timeouts or Xid errors.
+# Held packages (the kernel, NVIDIA and X server set on plutus) move only with
+# --promote, run by hand. The X server is held with the driver because the
+# NVIDIA X driver must accept its driver ABI: xorg-server 26 next to the held
+# NVIDIA 615 left plutus without a login screen (2026-12-19). --promote upgrades
+# the whole set and reboots. A boot-time health check reads the logs a minute
+# after boot (no login needed, because a broken driver can leave the login
+# screen black): driver loaded, no flip timeouts or Xid errors, and the login
+# screen's X server started.
 # When Vairav logs in within 30 minutes, it also checks that Hyprland shows as
 # many monitors as before. Pass: the hold stays in place on the new versions.
 # Fail: the previous versions come back from the pacman cache, an alert goes
@@ -374,7 +378,10 @@ health() {
         reason="Hyprland shows $count monitors, expected $expect"
       fi
     else
-      log "no login within 30 minutes, so the monitor count was not checked; kernel checks passed"
+      # No login can also mean no login screen, so read the logs again: an SDDM
+      # failure after the first check would otherwise pass (review 2026-12-19).
+      reason="$(driver_problem)"
+      [[ -n "$reason" ]] || log "no login within 30 minutes, so the monitor count was not checked; log checks passed"
     fi
   fi
 
@@ -397,6 +404,8 @@ driver_problem() {
     echo "NVIDIA flip timeouts or Xid errors in the kernel log"
   elif grep -q '^nvidia' < <(ignored_pkgs) && [[ ! -e /proc/driver/nvidia/version ]]; then
     echo "the NVIDIA kernel module is not loaded"
+  elif grep -q 'Could not start Display server' < <(journalctl -b -u sddm --no-pager 2>/dev/null); then
+    echo "the login screen's X server did not start (SDDM), for example an X driver ABI mismatch"
   fi
 }
 

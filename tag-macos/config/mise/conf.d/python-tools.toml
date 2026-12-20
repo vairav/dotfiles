@@ -9,8 +9,10 @@
 # Each tool gets its own virtualenv, built by uv on a Python that uv downloads and
 # keeps itself (--managed-python), pinned to the 3.14 line (--python 3.14). uv
 # never removes that Python on its own, so neither brew upgrades nor a system
-# Python change can break these tools. macos/brew-autoupgrade.sh runs
-# `mise upgrade` every evening, which rebuilds a tool with the same flags.
+# Python change can break these tools. Python 3.14 has security support until
+# October 2030: move both pins (here and python below) to a newer line before then.
+# macos/brew-autoupgrade.sh runs `mise upgrade` every evening, which rebuilds a tool
+# with the same flags, then smoke-tests the tools.
 # The tools must not also be in a Brewfile (packages/macos), or Homebrew's copy
 # comes back first on PATH.
 [tools]
@@ -23,14 +25,16 @@ python = "3.14"
 "pipx:fava" = { version = "latest", uvx_args = "--managed-python --python 3.14" }
 "pipx:git-filter-repo" = { version = "latest", uvx_args = "--managed-python --python 3.14" }
 "pipx:rich-cli" = { version = "latest", uvx_args = "--managed-python --python 3.14" }
-# nvr --version imports pkg_resources, which setuptools 81 and later no longer ship.
-"pipx:neovim-remote" = { version = "latest", uvx_args = "--managed-python --python 3.14 --with setuptools<81" }
+# nvr --version imports pkg_resources, which setuptools removed in 82.0.0.
+"pipx:neovim-remote" = { version = "latest", uvx_args = "--managed-python --python 3.14 --with setuptools<82" }
 # The ansible community package brings the collections (community.general,
 # community.docker, ansible.posix); ansible-playbook and the other commands come
 # from ansible-core, hence --with-executables-from. The --with libraries are the
 # ones the homelab and fleet roles use on the controller, which Homebrew's ansible
 # bundled: passlib and bcrypt (password_hash), netaddr (ipaddr), jmespath
-# (json_query), dnspython (dig), docker, requests, paramiko and xmltodict.
+# (json_query), dnspython (dig), docker, requests, paramiko and xmltodict. Homebrew's
+# also had boto3, botocore and pexpect; no role uses the AWS or expect modules
+# (checked 2026-12-20), so add them here if one ever does.
 "pipx:ansible" = { version = "latest", uvx_args = "--managed-python --python 3.14 --with-executables-from ansible-core --with passlib --with bcrypt --with netaddr --with jmespath --with dnspython --with docker --with requests --with paramiko --with xmltodict" }
 # AWS CLI v2 ships as a self-contained build (aqua), with no Python of ours.
-"aqua:aws/aws-cli" = "latest"
+"aqua:aws/aws-cli" = { version = "latest", symlink_bins = true }   # only the aws commands, not the bundled payload

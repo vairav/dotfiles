@@ -195,6 +195,25 @@ upgrade() {
   run brew cleanup --prune=30 || log "cleanup failed (not fatal)"
   echo "$NOW" >"$LAST_GOOD"
 
+  # Smoke test (2026-12-20), after the upgrades and the cleanup: every mise-owned tool still
+  # starts, and no Homebrew script points at an interpreter that is gone. bean-check and
+  # bean-query broke that way unnoticed when Homebrew removed python@3.14. Anything here
+  # goes into the evening alert.
+  step "Checking that the tools still start"
+  local broken=() c f first interp
+  for c in python3 node bean-check bean-query fava ansible-playbook ansible-lint yamllint aws git-filter-repo rich nvr; do
+    PATH="$HOME/.local/share/mise/shims:$PATH" command -v "$c" >/dev/null || continue
+    PATH="$HOME/.local/share/mise/shims:$PATH" "$c" --version </dev/null >/dev/null 2>&1 || broken+=("$c")
+  done
+  for f in /opt/homebrew/bin/*; do
+    [[ -f $f ]] || continue
+    IFS= read -r first <"$f" 2>/dev/null || continue
+    [[ $first == '#!'* ]] || continue
+    interp=${first#\#!}; interp=${interp# }; interp=${interp%% *}
+    [[ -n $interp && ! -e $interp ]] && broken+=("$(basename "$f") (no $interp)")
+  done
+  (( ${#broken[@]} )) && needs_you+=("tools that no longer start: ${broken[*]}")
+
   local msg="$done_count upgraded"
   (( ${#held[@]} )) && msg+=", skipped while open: ${held[*]}"
   if (( ${#needs_you[@]} )); then

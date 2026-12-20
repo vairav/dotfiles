@@ -4,4 +4,4 @@
 #
 # Usage: brew bundle --file=Brewfile.apps.work.oci
 
-brew "oci-cli"
+# oci-cli: from mise: tag-macos/config/mise/conf.d/python-tools.toml (Homebrew drops the Python its apps are built on, 2026-12-20)

@@ -125,6 +125,8 @@ SKIP_MACOS=false
 SKIP_RCUP=false
 NON_INTERACTIVE=false
 
+# The original flags, for the "download it first" hint in setup_private_overlay.
+ORIG_ARGS="$*"
 while [[ $# -gt 0 ]]; do
   case $1 in
     --server) PROFILE="server"; FORWARD_ARGS+=("$1"); shift ;;
@@ -209,20 +211,13 @@ ask_questions() {
 # App Store installs, and a few casks with pkg payloads. Asking once here is
 # what makes this a single unattended command rather than a setup that stops
 # halfway and hands you a list of commands to run by hand.
-SUDO_OK=false
 SUDO_KEEPALIVE_PID=""
 
 request_sudo() {
   # The caller may already have set up a SUDO_ASKPASS helper.
   # If so, every sudo below re-authenticates through it and NOTHING here should
   # prompt - not even once - so take that path before anything else.
-  if [[ -n "${SUDO_ASKPASS:-}" ]]; then
-    SUDO_OK=true
-    return 0
-  fi
-
-  if sudo -n true 2>/dev/null; then
-    SUDO_OK=true
+  if [[ -n "${SUDO_ASKPASS:-}" ]] || sudo -n true 2>/dev/null; then
     return 0
   fi
 
@@ -237,7 +232,6 @@ request_sudo() {
   echo ""
 
   if sudo -v; then
-    SUDO_OK=true
     # Refresh the timestamp until this script exits, so nothing re-prompts.
     #
     # `|| true` is LOAD-BEARING: this subshell inherits `set -e`, so a single
@@ -328,7 +322,7 @@ setup_private_overlay() {
           echo "  Download it first so the login prompt has a terminal:"
           echo ""
           echo "    curl -fsSL <this-script-url> -o /tmp/install.sh"
-          echo "    bash /tmp/install.sh $*"
+          echo "    bash /tmp/install.sh $ORIG_ARGS"
           echo ""
           exit 1
         fi
@@ -540,6 +534,14 @@ install_packages() {
 # so plugins stay in sync no matter who does the symlinking - this script, the
 # private setup script, or a bare `rcup`.
 
+# The tools mise owns on every Mac (Python apps, uv, Deno, Go). After rcup,
+# because mise reads their options from the linked conf.d files.
+install_mise_mac_tools() {
+  # The script itself does nothing off macOS.
+  [[ "$SKIP_PACKAGES" != true && "$SKIP_RCUP" != true ]] || return 0
+  "$DOTFILES_DIR/scripts/setup-mise-mac-tools.sh" || warn "Mac mise tools incomplete"
+}
+
 # Hostname - cross-OS, so it lives outside setup_macos.
 #
 # macOS needs ComputerName/HostName/LocalHostName (+ NetBIOS) set together;
@@ -607,6 +609,7 @@ main() {
   setup_rcrc_local         # Configure rcm
   backup_existing          # Backup existing dotfiles
   link_dotfiles            # Run rcup (rcm now installed); post-up hook syncs tmux plugins
+  install_mise_mac_tools   # Python apps, uv, Deno and Go through mise (macOS)
   setup_machine_name       # Cross-OS hostname, only when --name was passed
   setup_macos
 

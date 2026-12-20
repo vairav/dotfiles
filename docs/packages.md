@@ -177,10 +177,10 @@ done
 | Brewfile.apps.work.m365   | Office, Outlook, Teams, Intune          | --vendor m365      |
 | Brewfile.apps.work.google | Drive, Chrome                           | --vendor google    |
 | Brewfile.apps.work.apple  | iWork (Keynote, Numbers, Pages)         | --vendor apple     |
-| Brewfile.apps.work.aws    | AWS CLI, aws-vault, SSM plugin          | --vendor aws       |
+| Brewfile.apps.work.aws    | aws-vault, SSM plugin (AWS CLI: mise)   | --vendor aws       |
 | Brewfile.apps.work.azure  | Azure CLI                               | --vendor azure     |
-| Brewfile.apps.work.oci    | Oracle Cloud CLI                        | --vendor oci       |
-| Brewfile.apps.work.gemini | gemini-cli                              | --vendor gemini    |
+| Brewfile.apps.work.oci    | nothing now: oci-cli comes from mise    | --vendor oci       |
+| Brewfile.apps.work.gemini | antigravity-cli (gemini-cli is disabled) | --vendor gemini    |
 | Brewfile.apps.work.slack  | Slack                                   | --vendor slack     |
 | Brewfile.apps.work.zoom   | Zoom                                    | --vendor zoom      |
 | Brewfile.apps.personal    | Slack, Zoom, Signal, Obsidian, Tailscale, App Store apps | not --work |
@@ -206,12 +206,32 @@ lazygit, gh, mise, python, VS Code. Alacritty is installed alongside these by
 `scripts/setup-alacritty.sh` from the upstream GitHub release, because Homebrew
 disabled its cask on 2026-09-01 over the Gatekeeper check and upstream will not
 notarize; bump the pinned version in that script to upgrade it.
-Workstation adds: docker, k8s tools, go/rust/ruby/lua, wireshark, postman,
+Workstation adds: docker, k8s tools, rust/ruby/lua (Go comes from mise), wireshark, postman,
 dbeaver, figma, media tools.
+
+### Python command-line tools and Go come from mise on the Macs
+
+Homebrew builds each Python app on its own `python@3.x` and later removes that
+Python, which breaks the app with "bad interpreter" (bean-check and
+git-filter-repo broke that way on 2026-12-20). So on every Mac, mise installs
+the Python apps from `tag-macos/config/mise/conf.d/python-tools.toml`, each in
+its own virtualenv on a Python 3.14 that uv keeps: beancount, beanquery, fava,
+git-filter-repo, rich-cli, neovim-remote, ansible, pre-commit, ranger, httpie,
+pipenv, yt-dlp, speedtest-cli and oci-cli. The same file brings uv (which builds
+those virtualenvs), Deno (yt-dlp's JavaScript runtime) and the AWS CLI, which is
+a self-contained build from aqua with no Python of ours. Go comes from
+`tag-macos/config/mise/conf.d/go.toml`. Setup installs all of them after rcup
+(`scripts/setup-mise-mac-tools.sh`, run by `install.sh` and the vault's
+`setup.sh`), on work Macs too. Their Brewfile lines are comments that
+name the mise file, and none of them may come back into a Brewfile, or the
+Homebrew copy wins on PATH. A formula that is a C program with only a helper
+script in Python (nmap and its ndiff) stays in Homebrew. The evening job
+`macos/brew-autoupgrade.sh` upgrades these tools and then checks that each one
+still starts.
 
 ### ai / ai.personal
 
-Every machine: codex, mcp-toolbox and Zed. mise installs opencode, pi and ccs on non-work machines. Work machines get opencode from `Brewfile.apps.work`, and gemini-cli is `--vendor gemini`.
+Every machine: codex, mcp-toolbox and Zed. mise installs opencode, pi and ccs on non-work machines. Work machines get opencode from `Brewfile.apps.work`, and the Antigravity CLI (antigravity-cli; gemini-cli is disabled in Homebrew) is `--vendor gemini`.
 Every non-work machine adds qwen-code, kimi-code, goose CLI and the Claude and
 ChatGPT desktop apps. Claude Code itself comes from the native installer
 (`scripts/setup-claude-code.sh`) on every role, because the old cask left two

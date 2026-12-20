@@ -32,16 +32,16 @@ brew "git-extras"
 brew "git-delta"
 brew "difftastic"
 brew "tig"
-brew "pre-commit"
+# pre-commit: from mise: tag-macos/config/mise/conf.d/python-tools.toml (Homebrew drops the Python its apps are built on, 2026-12-20)
 brew "gh"                       # GitHub CLI
 brew "lazygit"
 
 # File management
-brew "ranger"
+# ranger: from mise: tag-macos/config/mise/conf.d/python-tools.toml (Homebrew drops the Python its apps are built on, 2026-12-20)
 brew "ncdu"
 
 # HTTP tools
-brew "httpie"
+# httpie: from mise: tag-macos/config/mise/conf.d/python-tools.toml (Homebrew drops the Python its apps are built on, 2026-12-20)
 brew "xh"
 
 # Languages and runtimes (light)

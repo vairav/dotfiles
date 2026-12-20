@@ -1,0 +1,11 @@
+# Go on the Macs, from mise instead of Homebrew. rcm links this file to
+# ~/.config/mise/conf.d/go.toml on hosts tagged macos. The Linux desks keep Go
+# from their package manager (packages/arch/dev.workstation.txt).
+#
+# Why (2026-12-20): mise already owned Go installs on titan, but no global
+# version was set, so the go shim failed with "No version is set". A brew copy
+# next to it would put two on PATH. macos/brew-autoupgrade.sh runs `mise upgrade`
+# every evening, which moves Go to each new release once it is 5 days old
+# (minimum_release_age in config/mise/conf.d/node.toml).
+[tools]
+go = "latest"

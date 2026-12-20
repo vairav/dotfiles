@@ -20,6 +20,10 @@
 # launchd job at ~/.local/share/mise/installs/python/3.14/bin/python3: the 3.14
 # link follows patch upgrades, and no brew upgrade can remove it.
 python = "3.14"
+# uv builds every pipx: tool below. From mise, so `mise exec -- mise upgrade` in the
+# evening job (whose PATH has no ~/.local/bin) and a fresh Mac's setup both find it;
+# mise installs it before the tools that need it.
+uv = "latest"
 "pipx:beancount" = { version = "latest", uvx_args = "--managed-python --python 3.14" }
 "pipx:beanquery" = { version = "latest", uvx_args = "--managed-python --python 3.14" }
 "pipx:fava" = { version = "latest", uvx_args = "--managed-python --python 3.14" }
@@ -27,6 +31,20 @@ python = "3.14"
 "pipx:rich-cli" = { version = "latest", uvx_args = "--managed-python --python 3.14" }
 # nvr --version imports pkg_resources, which setuptools removed in 82.0.0.
 "pipx:neovim-remote" = { version = "latest", uvx_args = "--managed-python --python 3.14 --with setuptools<82" }
+"pipx:pre-commit" = { version = "latest", uvx_args = "--managed-python --python 3.14" }
+# ranger's PyPI package is ranger-fm; the command is ranger.
+"pipx:ranger-fm" = { version = "latest", uvx_args = "--managed-python --python 3.14" }
+"pipx:httpie" = { version = "latest", uvx_args = "--managed-python --python 3.14" }
+"pipx:pipenv" = { version = "latest", uvx_args = "--managed-python --python 3.14" }
+# yt-dlp[default] brings the optional downloaders and codecs Homebrew bundled.
+# YouTube also needs a JavaScript runtime, and Deno is the one yt-dlp uses by
+# default (Homebrew's yt-dlp depends on deno), so mise installs it too.
+deno = "latest"
+"pipx:yt-dlp" = { version = "latest", extras = "default", uvx_args = "--managed-python --python 3.14" }
+# Unmaintained upstream (Homebrew deprecated it); kept because a Brewfile lists it.
+"pipx:speedtest-cli" = { version = "latest", uvx_args = "--managed-python --python 3.14" }
+# Oracle Cloud's oci command. On every Mac, because a Python app cannot stay in the oci vendor Brewfile.
+"pipx:oci-cli" = { version = "latest", uvx_args = "--managed-python --python 3.14" }
 # The ansible community package brings the collections (community.general,
 # community.docker, ansible.posix); ansible-playbook and the other commands come
 # from ansible-core, hence --with-executables-from. The --with libraries are the

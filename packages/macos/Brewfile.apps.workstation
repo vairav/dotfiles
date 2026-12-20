@@ -36,7 +36,10 @@ cask "loop"                     # Window manager with mouse gestures
 cask "mouseless"                # Keyboard-driven mouse
 cask "pixelsnap"
 cask "popclip"
-cask "qlcolorcode"              # Syntax highlighting for QuickLook
+# qlcolorcode is disabled in Homebrew since 2026-09-27; syntax-highlight is the maintained
+# Quick Look extension for source files (2026-12-20). Open Syntax Highlight once
+# after it installs, so macOS registers its Quick Look extension.
+cask "syntax-highlight"         # Syntax highlighting for Quick Look
 cask "hammerspoon"
 cask "jordanbaird-ice"
 cask "superkey"
@@ -64,8 +67,8 @@ cask "open-video-downloader"
 # Finance moved to Brewfile.stack.finance (--stack finance)
 
 # Downloads
-brew "yt-dlp"                   # youtube-dl is dead upstream; yt-dlp is the fork
-brew "speedtest-cli"
+# yt-dlp: from mise: tag-macos/config/mise/conf.d/python-tools.toml (Homebrew drops the Python its apps are built on, 2026-12-20)
+# speedtest-cli: from mise: tag-macos/config/mise/conf.d/python-tools.toml (Homebrew drops the Python its apps are built on, 2026-12-20)
 
 # Mac App Store
 mas "Grila", id: 6444335028

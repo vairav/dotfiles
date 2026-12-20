@@ -9,7 +9,8 @@
 brew "oh-my-posh"
 
 # Git tools (heavy/rare)
-brew "git-flow"
+# git-flow is disabled in Homebrew (upstream repo archived); git-flow-next is the maintained successor with the same git flow commands (2026-12-20).
+brew "git-flow-next"
 brew "git-secrets"
 # git-filter-repo: from mise: tag-macos/config/mise/conf.d/python-tools.toml (Homebrew drops the Python its apps are built on, 2026-12-20)
 brew "bfg"
@@ -21,8 +22,8 @@ cask "sourcetree"
 cask "meld"                     # Diff tool
 
 # Languages and runtimes (heavy)
-brew "pipenv"
-brew "go"
+# pipenv: from mise: tag-macos/config/mise/conf.d/python-tools.toml (Homebrew drops the Python its apps are built on, 2026-12-20)
+# go: from mise: tag-macos/config/mise/conf.d/go.toml (mise owns Go on the Macs, 2026-12-20)
 brew "ruby"
 brew "rustup"
 brew "lua"

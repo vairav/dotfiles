@@ -30,7 +30,9 @@ DOTFILES_DIRS="$HOME/workspace/dotfiles"
 # claude/CLAUDE.md with no message and left no way to include it again. A file
 # that is not named here gets linked, which is visible, and
 # scripts/check-rcm-links.sh checks the rest.
-EXCLUDES="README.md ./CLAUDE.md ./AGENTS.md .git .gitignore .gitmodules .brew .cask .osx docs packages hooks setup_mac.sh setup_ubuntu.sh brew prompt ls ssh sublime termux tridactyl vim zsh tmux git mise.toml ml4w config/hypr rcrc.local .rcm-not-linked"
+# __pycache__ and .pytest_cache are Python test caches (the vault's config/ai-lanes
+# tests write them), never config: rcm linked one into ~/.config on 2026-12-20.
+EXCLUDES="README.md ./CLAUDE.md ./AGENTS.md .git .gitignore .gitmodules .brew .cask .osx docs packages hooks setup_mac.sh setup_ubuntu.sh brew prompt ls ssh sublime termux tridactyl vim zsh tmux git mise.toml ml4w config/hypr rcrc.local .rcm-not-linked __pycache__ .pytest_cache"
 
 # rcrc.local is machine state that install.sh writes, never a file to link.
 # A stray copy inside a repo would otherwise be linked over the real one.

@@ -41,7 +41,12 @@ cask "popclip"
 # after it installs, so macOS registers its Quick Look extension.
 cask "syntax-highlight"         # Syntax highlighting for Quick Look
 cask "hammerspoon"
-cask "jordanbaird-ice"
+# Thaw is the maintained fork of Ice and replaced it on 2026-12-20. It needs macOS 27,
+# so on an older Mac brew bundle fails this one line (install.sh retries the rest
+# entry by entry). On a Mac that still has Ice or thaw@beta,
+# run `brew uninstall --cask jordanbaird-ice` (or `thaw@beta`) before brew bundle,
+# because Thaw conflicts with thaw@beta and two menu bar managers fight.
+cask "thaw"                     # Menu bar manager
 cask "superkey"
 cask "suspicious-package"       # Malware scanner for .pkg files
 

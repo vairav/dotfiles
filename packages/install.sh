@@ -260,11 +260,6 @@ install_macos() {
     # marked auto_updates, which it adopts whatever version is there.
     export HOMEBREW_CASK_OPTS="${HOMEBREW_CASK_OPTS:-} --adopt"
 
-    # brew bundle upgrades outdated casks, and Homebrew 7 counts a self-updating
-    # (auto_updates) app as outdated when its own version is older than the cask.
-    # Leave those to their own updaters, as the evening job does.
-    export HOMEBREW_NO_UPGRADE_AUTO_UPDATES_CASKS=1
-
     info "Updating Homebrew..."
     if [[ "$DRY_RUN" == "false" ]]; then
         brew update

@@ -84,10 +84,11 @@ LaunchAgent `local.vairav.brew-autoupgrade`.
 - launchd starts it every evening at 18:35 ET. It upgrades only when the last good run is 3 or
   more days old, so a failed or missed evening is retried the next evening.
 - It skips casks whose app is open, and tmux while a tmux server runs. Casks that update
-  themselves (Homebrew's `auto_updates`) are left to their own updaters, because the job
-  sets `HOMEBREW_NO_UPGRADE_AUTO_UPDATES_CASKS`. Homebrew 7 otherwise counts such an app as
-  outdated when its own version is older than the cask. Pinned formulae and casks
-  (`brew pin <name>`, `brew pin --cask <name>`) are left alone.
+  themselves (Homebrew's `auto_updates`) are upgraded too, next to their own updaters. For
+  an app bundle, Homebrew 7 upgrades only when the app's own version is older than the cask,
+  so an app that already updated itself is left alone. A cask that runs a vendor installer
+  package (Zoom, for example) goes by Homebrew's own record instead. Pinned formulae and
+  casks are left alone.
 - Nothing waits on a password. One tool or app that fails, for example a cask that needs your
   admin password or a formula whose link conflicts with another package, does not stop the rest.
   It is named under "Needs you" in a dialog at the end.

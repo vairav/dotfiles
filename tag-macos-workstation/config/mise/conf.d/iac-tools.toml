@@ -1,0 +1,15 @@
+# Terraform, tflint, and packer on the workstation Macs, from mise instead of
+# Homebrew. rcm links this file to ~/.config/mise/conf.d/iac-tools.toml on hosts
+# tagged macos-workstation, which setup gives every Mac that is not a laptop or
+# a server. Laptops do no IaC work, and the evening `mise upgrade` installs every
+# tool a linked file names, so this file must not reach them.
+#
+# Why mise and not Homebrew: HashiCorp's license change removed terraform and
+# packer from homebrew-core, and client work needs per-project versions from a
+# repository's own mise.toml rather than a single global copy. tflint is still
+# in homebrew-core, but it comes from mise too, so its version can be pinned
+# per project the same way.
+[tools]
+terraform = "latest"
+tflint = "latest"
+packer = "latest"

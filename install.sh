@@ -395,6 +395,8 @@ setup_rcrc_local() {
         tags="server macos"
       else
         tags="desktop macos"
+        # Workstation Macs also link tag-macos-workstation (the IaC tools).
+        [[ "$PROFILE" != "laptop" ]] && tags="$tags macos-workstation"
       fi
       ;;
     arch|debian)

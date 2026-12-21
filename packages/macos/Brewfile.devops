@@ -11,14 +11,13 @@ cask "aws-vault-binary"         # AWS credentials manager (renamed upstream)
 brew "terraform-docs"           # Terraform documentation generator
 brew "terragrunt"               # Terraform workflow tool
 #
-# terraform, tflint and packer are NOT here. HashiCorp's BUSL relicensing got
-# them removed from homebrew-core, and brew only ever gave us one version at a
-# time anyway - which is the wrong shape for consulting, where different
-# clients pin different versions.
+# terraform, tflint, and packer are NOT here. HashiCorp's license change
+# removed terraform and packer from homebrew-core, and Homebrew only gives one
+# version at a time anyway. Client work needs different versions per project.
 #
-# They are managed by mise instead (see scripts/setup-mise-tools.sh), which
-# already replaces asdf/nvm/pyenv here and can pin per-project versions from a
-# repo's own mise.toml. tfswitch went the same way.
+# They are declared in tag-macos-workstation/config/mise/conf.d/iac-tools.toml and
+# installed by scripts/setup-mise-tools.sh. A repository's own mise.toml can
+# override the global version. tfswitch went the same way.
 
 # Configuration Management
 # ansible: from mise: tag-macos/config/mise/conf.d/python-tools.toml (Homebrew drops the Python its apps are built on, 2026-12-20)

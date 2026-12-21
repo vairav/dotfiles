@@ -6,9 +6,8 @@
 #
 # Usage: ./packages/install.sh laptop --work --vendor gemini
 
-# gemini-cli is disabled in Homebrew since 2026-12-18 ("not supported upstream").
-# Google's command line for its models is now the Antigravity CLI (agy)
-# (2026-12-20).
+# Google's command line for its models is the Antigravity CLI (agy). gemini-cli
+# was removed on 2026-12-20 because it is no longer supported.
 # A machine that already has agy from Google's own installer (~/.local/bin/agy)
 # keeps running that copy, because ~/.local/bin comes first on PATH: remove it
 # after this cask installs, then check that `which agy` names the Homebrew one.

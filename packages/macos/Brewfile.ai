@@ -8,8 +8,9 @@
 # opencode is NOT here. On non-work machines mise owns it, together with pi and
 # ccs (config/mise/conf.d/ai-clis.toml), and the brew-autoupgrade job keeps it
 # current. A brew copy next to that leaves two on PATH. Work machines do not get
-# the mise CLIs, so they get it from Brewfile.apps.work. The Antigravity CLI is
-# --vendor gemini.
+# the mise CLIs, so they get it from Brewfile.apps.work. The Antigravity CLI
+# (agy) is in Brewfile.ai.personal for non-work machines and --vendor gemini
+# for work machines.
 #
 # Claude Code is NOT here: it comes from the native installer
 # (scripts/setup-claude-code.sh), which updates itself. The old claude-code

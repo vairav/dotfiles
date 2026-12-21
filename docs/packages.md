@@ -166,7 +166,7 @@ done
 | Brewfile.dev              | Dev essentials (nvim, tmux, git, mise)  | laptop, workstation |
 | Brewfile.dev.workstation  | Docker, k8s, languages, debug proxies   | workstation        |
 | Brewfile.ai               | codex, mcp-toolbox, Zed | laptop, workstation |
-| Brewfile.ai.personal      | qwen-code, kimi-code, goose, Claude/ChatGPT apps | not --work      |
+| Brewfile.ai.personal      | Antigravity CLI, goose CLI, Claude and ChatGPT apps | not --work      |
 | Brewfile.apps             | Firefox, 1Password, Alfred, Rectangle   | laptop, workstation |
 | Brewfile.apps.workstation | Full GUI suite (browsers, cloud, autos) | workstation        |
 | Brewfile.font             | Nerd Fonts                              | laptop, workstation |
@@ -180,7 +180,7 @@ done
 | Brewfile.apps.work.aws    | aws-vault, SSM plugin (AWS CLI: mise)   | --vendor aws       |
 | Brewfile.apps.work.azure  | Azure CLI                               | --vendor azure     |
 | Brewfile.apps.work.oci    | nothing now: oci-cli comes from mise    | --vendor oci       |
-| Brewfile.apps.work.gemini | antigravity-cli (gemini-cli is disabled) | --vendor gemini    |
+| Brewfile.apps.work.gemini | Antigravity CLI (antigravity-cli)       | --vendor gemini    |
 | Brewfile.apps.work.slack  | Slack                                   | --vendor slack     |
 | Brewfile.apps.work.zoom   | Zoom                                    | --vendor zoom      |
 | Brewfile.apps.personal    | Slack, Zoom, Signal, Obsidian, Tailscale, App Store apps | not --work |
@@ -231,11 +231,14 @@ still starts.
 
 ### ai / ai.personal
 
-Every machine: codex, mcp-toolbox and Zed. mise installs opencode, pi and ccs on non-work machines. Work machines get opencode from `Brewfile.apps.work`, and the Antigravity CLI (antigravity-cli; gemini-cli is disabled in Homebrew) is `--vendor gemini`.
-Every non-work machine adds qwen-code, kimi-code, goose CLI and the Claude and
-ChatGPT desktop apps. Claude Code itself comes from the native installer
-(`scripts/setup-claude-code.sh`) on every role, because the old cask left two
-`claude` binaries on PATH wherever the native install also existed.
+Every machine: codex, mcp-toolbox and Zed. mise installs opencode, pi and ccs
+on non-work machines. Work machines get opencode from `Brewfile.apps.work`, and
+the Antigravity CLI (antigravity-cli) is `--vendor gemini`. Every non-work
+machine that is not a server adds the Antigravity CLI, goose CLI and the
+Claude and ChatGPT desktop apps, and mise adds qwen-code and kimi-code.
+Claude Code itself comes from the native installer (`scripts/setup-claude-code.sh`)
+on every role, because the old cask left two `claude` binaries on PATH wherever
+the native install also existed.
 The heavy AI tier is `--stack localai`, not a role tier.
 
 ### apps / apps.workstation

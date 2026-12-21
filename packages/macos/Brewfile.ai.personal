@@ -9,6 +9,11 @@
 
 # CLI agents
 
+# agy, the Antigravity CLI. The cask turns off agy's own updater, so the
+# brew-autoupgrade job keeps it current. Google's curl installer puts a second
+# copy in ~/.local/bin, which comes first on PATH, so do not use it.
+cask "antigravity-cli"
+
 # Block Goose (CLI)
 # Was tap "block/goose" - that tap is gone (the clone 404s) and the CLI now
 # ships in homebrew-core under a different name.

@@ -51,7 +51,8 @@
 #
 # Drill switches for --health: ARCH_AUTOUPGRADE_DRYRUN=1 prints the rollback
 # steps instead of running them, ARCH_AUTOUPGRADE_NOREBOOT=1 runs them but does
-# not reboot.
+# not reboot. With --promote and --promote-to, NOREBOOT=1 installs and checks,
+# then leaves the reboot to whoever runs it.
 #
 set -uo pipefail
 
@@ -443,6 +444,10 @@ finish_promote() {
   if ! touch "$STATE/promote-pending" || ! systemctl enable arch-autoupgrade-health.service; then
     alert WARN "promotion installed but the health check could not be set up, not rebooting"
     exit 1
+  fi
+  if [[ -n "$NOREBOOT" ]]; then
+    log "installed and checked, the health check runs at the next boot; reboot skipped (ARCH_AUTOUPGRADE_NOREBOOT)"
+    return 0
   fi
   log "rebooting for the health check"
   systemctl reboot

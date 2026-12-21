@@ -42,6 +42,8 @@
 #   arch-autoupgrade --check      what is pending, timer state, last result
 #   arch-autoupgrade --ack-news   accept the current Arch news, then upgrade
 #   arch-autoupgrade --promote    upgrade the held set, reboot, health check
+#   arch-autoupgrade --promote-to <file>...  move some held packages to these
+#                                 signed package files, reboot, health check
 #   arch-autoupgrade --health     boot-time check after --promote (systemd)
 #   arch-autoupgrade --approve-aur <name>  accept an AUR app's new download site
 #   arch-autoupgrade --install    copy to /usr/local/sbin, write units, enable
@@ -234,6 +236,36 @@ needs_restart() {
   done | sort -u | tr '\n' ' ' | sed 's/ $//'
 }
 
+# sshd's listener keeps running the binary it started with. Since OpenSSH 9.8 it
+# starts a separate per-login program (sshd-session, and sshd-auth since 10.0),
+# so after an upgrade an old listener starts new helpers it may not speak with,
+# and new logins can fail until sshd restarts (Arch news, 2024-07-01). A restart
+# keeps every open session, because Arch's sshd.service uses KillMode=process.
+# The pacman hook written by --install restarts it after each openssh upgrade;
+# this catches a listener that is stale anyway (an upgrade from before the hook,
+# or one the hook missed) and restarts it. (The SSH hang on plutus on 2026-12-20
+# was a kernel stall, not this.)
+restart_stale_sshd() {
+  local pid
+  if ! systemctl is-active --quiet sshd.service; then
+    if systemctl is-enabled --quiet sshd.service 2>/dev/null; then
+      problems+=("sshd is enabled but not running")
+      alert WARN "sshd is enabled but not running. journalctl -u sshd"
+    fi
+    return 0
+  fi
+  pid="$(systemctl show -p MainPID --value sshd.service)"
+  [[ -n "$pid" && "$pid" != 0 ]] || return 0
+  grep -q -s -E ' /usr/.*sshd[^ ]* \(deleted\)$' "/proc/$pid/maps" || return 0
+  log "sshd runs a replaced binary (openssh was upgraded under it), restarting it"
+  if sshd -t && systemctl try-restart sshd.service; then
+    log "sshd restarted"
+  else
+    problems+=("sshd runs a replaced binary and did not restart")
+    alert WARN "sshd runs a replaced binary and did not restart. sshd -t; journalctl -u sshd"
+  fi
+}
+
 # --- Daily run ----------------------------------------------------------------
 
 # The catch-up run after a machine was off (Persistent=true) can start before DNS
@@ -299,6 +331,7 @@ run() {
   [[ -n "$pacnew" ]] && problems+=("new config files to merge: $pacnew")
   [[ -d "/usr/lib/modules/$(uname -r)" ]] || problems+=("a new kernel is installed, reboot to use it")
   local restart
+  restart_stale_sshd
   restart="$(needs_restart)"
   [[ -n "$restart" ]] && problems+=("restart to finish: $restart")
 
@@ -321,45 +354,181 @@ run() {
 
 # --- Held set: promote and health check ---------------------------------------
 
-promote() {
-  mkdir -p "$STATE"
-  local pkgs pkg ver file missing=()
-  pkgs="$(ignored_pkgs)"
-  [[ -n "$pkgs" ]] || { log "nothing is held in /etc/pacman.conf"; exit 0; }
-  pacman -Sy >/dev/null
-  # shellcheck disable=SC2337 # pacman's exit status counts here, and its few lines never hit SIGPIPE
-  if ! pacman -Qu $pkgs 2>/dev/null | grep -q .; then
-    log "the held packages have no newer version"; exit 0
-  fi
-
-  : >"$STATE/promote-prev"
-  for pkg in $pkgs; do
-    ver="$(pacman -Q "$pkg" 2>/dev/null | awk '{print $2}')" || continue
-    [[ -n "$ver" ]] || continue
+# Copies the package file of each named installed package into $STATE/prev, so
+# a rollback does not depend on the pacman cache, and records the DKMS modules
+# that the running kernel has. Fails, naming the packages, when one is not
+# installed or has no cached copy.
+save_prev() {
+  local pkg ver file missing=()
+  rm -rf "${STATE:?}/prev.new"
+  mkdir -p "$STATE/prev.new"
+  for pkg in "$@"; do
+    ver="$(pacman -Q "$pkg" 2>/dev/null | awk '{print $2}')"
+    if [[ -z "$ver" ]]; then missing+=("$pkg (not installed)"); continue; fi
     file="$(ls /var/cache/pacman/pkg/"$pkg-$ver"-*.pkg.tar.zst 2>/dev/null | head -1)"
-    if [[ -z "$file" ]]; then missing+=("$pkg $ver"); else echo "$file" >>"$STATE/promote-prev"; fi
+    if [[ -z "$file" ]] || [[ "$(pacman -Qp "$file" 2>/dev/null)" != "$pkg $ver" ]] ||
+      ! cp "$file" "$STATE/prev.new/"; then
+      missing+=("$pkg $ver")
+    fi
   done
   if ((${#missing[@]})); then
-    log "not promoting: no cached copy to roll back to for: ${missing[*]}"; exit 1
+    log "not promoting: nothing to roll back to for: ${missing[*]}"; return 1
   fi
-
+  if ! dkms_installed "$(uname -r)" >"$STATE/prev.new/dkms-expect"; then
+    log "not promoting: dkms status failed"; return 1
+  fi
+  if grep -q -- '-dkms$' < <(ignored_pkgs) && [[ ! -s "$STATE/prev.new/dkms-expect" ]]; then
+    log "not promoting: a DKMS package is held, but dkms lists no module for $(uname -r)"; return 1
+  fi
+  rm -rf "${STATE:?}/prev" && mv "$STATE/prev.new" "$STATE/prev" || { log "not promoting: could not save $STATE/prev"; return 1; }
+  find "$STATE/prev" -name '*.pkg.tar.zst' | sort >"$STATE/promote-prev" || return 1
   monitor_count >"$STATE/expect-monitors"
-  grep '^IgnorePkg' /etc/pacman.conf >"$STATE/ignore-line"
   log "previous versions saved, expecting $(cat "$STATE/expect-monitors") monitors after reboot"
-  sed -i 's/^IgnorePkg/#IgnorePkg-promoting/' /etc/pacman.conf
-  if ! pacman -Syu --noconfirm; then
-    sed -i 's/^#IgnorePkg-promoting/IgnorePkg/' /etc/pacman.conf
-    log "upgrade failed, hold restored, nothing to roll back"; exit 1
+}
+
+# Prints the DKMS module names installed for one kernel.
+dkms_installed() {
+  command -v dkms >/dev/null || return 0
+  dkms status -k "$1" | awk -F'[/,]' '/: installed/ {print $1}' | sort -u
+}
+
+# Prints why the next boot would fail, or nothing: the kernel of the installed
+# linux package lacks a DKMS module that the running kernel had (recorded before
+# pacman ran), or its boot entry, kernel or initramfs is missing from the boot
+# partition. A missing NVIDIA module means a black screen after the reboot.
+boot_problem() {
+  local k m esp id
+  k="$(pacman -Ql linux 2>/dev/null | sed -n 's#^linux /usr/lib/modules/\([^/]*\)/vmlinuz$#\1#p')"
+  [[ -n "$k" ]] || { echo "cannot tell which kernel the linux package installs"; return; }
+  echo "$k" >"$STATE/expect-kernel"
+  for m in $(cat "$STATE/prev/dkms-expect" 2>/dev/null); do
+    grep -q ': installed' < <(dkms status -m "$m" -k "$k" 2>/dev/null) || echo "DKMS module $m missing for $k"
+  done
+  esp="$(bootctl -p 2>/dev/null)" || { echo "cannot find the boot partition"; return; }
+  id="$(cat /etc/machine-id)"
+  [[ -s "$esp/loader/entries/$id-$k.conf" ]] || echo "no boot entry for $k"
+  [[ -s "$esp/$id/$k/linux" && -s "$esp/$id/$k/initrd" ]] || echo "no kernel or initramfs for $k in $esp"
+}
+
+# Rolls back to the saved packages. Fails when pacman fails or the restored
+# kernel would not boot.
+restore_prev() {
+  local prev=() bad
+  mapfile -t prev <"$STATE/promote-prev"
+  ((${#prev[@]})) || return 1
+  pacman -U --noconfirm "${prev[@]}" || return 1
+  bad="$(boot_problem)"
+  [[ -z "$bad" ]] || { log "after the rollback: $bad"; return 1; }
+}
+
+# After the held set changed: roll back at once if the next boot would fail,
+# else reboot into the health check.
+finish_promote() {
+  local bad
+  bad="$(boot_problem | tr '\n' ';' | sed 's/;$//')"
+  if [[ -n "$bad" ]]; then
+    log "the next boot would fail: $bad"
+    if [[ -n "$DRYRUN" ]]; then log "[dry-run] would roll back without a reboot"; return 1; fi
+    ignored_pkgs | xargs pacman -Q 2>/dev/null >>"$STATE/known-bad"
+    if ! restore_prev; then
+      echo "$(date '+%F %T') rollback FAILED before reboot: $bad" >>"$STATE/history"
+      alert WARN "promotion check failed ($bad) and the rollback failed, do not reboot. pacman -U $STATE/prev/*.zst"
+      exit 1
+    fi
+    echo "$(date '+%F %T') rolled back before reboot: $bad" >>"$STATE/history"
+    alert WARN "promotion rolled back before reboot: $bad"
+    exit 1
   fi
-  sed -i 's/^#IgnorePkg-promoting/IgnorePkg/' /etc/pacman.conf
-  touch "$STATE/promote-pending"
-  systemctl enable arch-autoupgrade-health.service
+  if [[ -n "$DRYRUN" ]]; then log "[dry-run] next boot looks good ($(cat "$STATE/expect-kernel")), would reboot for the health check"; return 0; fi
+  if ! touch "$STATE/promote-pending" || ! systemctl enable arch-autoupgrade-health.service; then
+    alert WARN "promotion installed but the health check could not be set up, not rebooting"
+    exit 1
+  fi
   log "rebooting for the health check"
   systemctl reboot
 }
 
+# Promotions take the daily run's lock, so the timer cannot run in between, and
+# install through a private copy of pacman.conf whose IgnorePkg line leaves out
+# only the given packages (all of them when none are given). The live
+# pacman.conf is never edited.
+PROMOTE_CONF=/run/arch-autoupgrade-promote.conf
+promote_lock() {
+  exec 9>/run/arch-autoupgrade.lock
+  flock -n 9 || { log "another run is in progress"; exit 1; }
+  if [[ -f "$STATE/promote-pending" ]]; then
+    log "a promotion is waiting for its health check, not starting another"; exit 1
+  fi
+}
+
+write_promote_conf() {
+  local keep=() pkg lift=" $* "
+  if (($#)); then
+    for pkg in $(ignored_pkgs); do [[ "$lift" == *" $pkg "* ]] || keep+=("$pkg"); done
+  fi
+  sed '/^IgnorePkg/d' /etc/pacman.conf >"$PROMOTE_CONF"
+  if ((${#keep[@]})); then
+    # IgnorePkg belongs in [options], the first section.
+    sed -i "0,/^\[options\]/s//[options]\nIgnorePkg = ${keep[*]}/" "$PROMOTE_CONF"
+  fi
+}
+
+promote() {
+  mkdir -p "$STATE"
+  promote_lock
+  local pkgs
+  pkgs="$(ignored_pkgs)"
+  [[ -n "$pkgs" ]] || { log "nothing is held in /etc/pacman.conf"; exit 0; }
+  pacman -Sy >/dev/null
+  # shellcheck disable=SC2337,SC2086 # pacman's exit status counts here, and its few lines never hit SIGPIPE
+  if ! pacman -Qu $pkgs 2>/dev/null | grep -q .; then
+    log "the held packages have no newer version"; exit 0
+  fi
+  # Held packages that are not installed have nothing to roll back to.
+  # shellcheck disable=SC2086,SC2046
+  save_prev $(pacman -Qq $pkgs 2>/dev/null) || exit 1
+  write_promote_conf
+  if ! pacman --config "$PROMOTE_CONF" -Syu --noconfirm; then
+    log "upgrade failed. Check pacman -Q $pkgs against $STATE/promote-prev"; exit 1
+  fi
+  finish_promote
+}
+
+# Moves some held packages to the given package files (for example a later
+# point release of the held kernel from the Arch Linux Archive, with its .sig
+# file next to it) and leaves the rest of the held set held where it is. The
+# files are copied to a root-owned folder, and each copy's signature must check
+# out. Same rollback and health check as --promote.
+promote_to() {
+  (($#)) || { log "usage: arch-autoupgrade --promote-to <package file>..."; exit 2; }
+  mkdir -p "$STATE"
+  promote_lock
+  local f s name names=() files=() held
+  held=" $(ignored_pkgs | tr '\n' ' ') "
+  rm -rf "${STATE:?}/stage" && install -d -m 0700 "$STATE/stage"
+  for f in "$@"; do
+    [[ -f "$f" && -f "$f.sig" ]] || { log "not promoting: need $f and $f.sig"; exit 1; }
+    s="$STATE/stage/$(basename "$f")"
+    cp "$f" "$s" && cp "$f.sig" "$s.sig" || { log "not promoting: could not copy $f"; exit 1; }
+    pacman-key --verify "$s.sig" "$s" >/dev/null 2>&1 || { log "not promoting: no valid signature for $f"; exit 1; }
+    name="$(pacman -Qp "$s" 2>/dev/null | awk '{print $1}')"
+    [[ "$held" == *" $name "* ]] || { log "not promoting: $f holds ${name:-no package}, which is not held in /etc/pacman.conf"; exit 1; }
+    names+=("$name")
+    files+=("$s")
+  done
+  save_prev "${names[@]}" || exit 1
+  if [[ -n "$DRYRUN" ]]; then log "[dry-run] would install: ${files[*]}"; finish_promote; return; fi
+  write_promote_conf "${names[@]}"
+  if ! pacman --config "$PROMOTE_CONF" -U --noconfirm "${files[@]}"; then
+    log "install failed. Check pacman -Q ${names[*]} against $STATE/promote-prev"; exit 1
+  fi
+  finish_promote
+}
+
 health() {
   [[ -f "$STATE/promote-pending" ]] || exit 0
+  exec 9>/run/arch-autoupgrade.lock
+  flock -w 3600 9 || { log "could not take the lock for the health check"; exit 1; }
   local expect waited=0 count reason=""
   expect="$(cat "$STATE/expect-monitors" 2>/dev/null || echo 1)"
 
@@ -367,6 +536,9 @@ health() {
   # login screen black, so this check must not wait for Vairav.
   [[ -n "$DRYRUN" ]] || sleep 60
   reason="$(driver_problem)"
+  if [[ -z "$reason" && -s "$STATE/expect-kernel" && "$(uname -r)" != "$(cat "$STATE/expect-kernel")" ]]; then
+    reason="booted kernel $(uname -r), expected $(cat "$STATE/expect-kernel")"
+  fi
 
   if [[ -z "$reason" ]]; then
     until hypr_env >/dev/null || ((waited >= 1800)); do sleep 10; waited=$((waited + 10)); done
@@ -422,7 +594,15 @@ rollback() {
     return 0
   fi
   ignored_pkgs | xargs pacman -Q 2>/dev/null >>"$STATE/known-bad"
-  pacman -U --noconfirm "${prev[@]}"
+  if ! restore_prev; then
+    # Keep the health check for the next boot and do not reboot onto the broken set
+    # (review 2026-12-19).
+    touch "$STATE/promote-pending"
+    systemctl enable arch-autoupgrade-health.service
+    echo "$(date '+%F %T') rollback FAILED: $reason" >>"$STATE/history"
+    alert WARN "promotion failed ($reason) and the rollback failed too, not rebooting. journalctl -u arch-autoupgrade-health"
+    return 1
+  fi
   echo "$(date '+%F %T') rolled back: $reason" >>"$STATE/history"
   alert WARN "promotion failed ($reason), rolled back to the previous kernel and driver, rebooting"
   if [[ -n "$NOREBOOT" ]]; then log "reboot skipped (ARCH_AUTOUPGRADE_NOREBOOT)"; else systemctl reboot; fi
@@ -433,6 +613,23 @@ rollback() {
 install_units() {
   install -m 0755 "$(readlink -f "$0")" "$SELF_INSTALLED"
   mkdir -p "$STATE"
+  # Restart sshd after every openssh upgrade, whoever runs pacman (see restart_stale_sshd).
+  mkdir -p /etc/pacman.d/hooks
+  cat >/etc/pacman.d/hooks/90-restart-sshd.hook <<'HOOK'
+# Written by arch-autoupgrade --install (dotfiles linux/arch-autoupgrade.sh).
+# A running sshd keeps its old binary after an openssh upgrade, and new logins
+# can fail until it restarts (Arch news, 2024-07-01). Open sessions survive a restart.
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = openssh
+
+[Action]
+Description = Restarting sshd so new logins use the upgraded openssh...
+When = PostTransaction
+Exec = /bin/sh -c '/usr/bin/sshd -t && /usr/bin/systemctl try-restart sshd.service'
+HOOK
   cat >"$UNIT_DIR/arch-autoupgrade.service" <<EOF
 [Unit]
 Description=Daily Arch upgrade (repo and AUR, held packages excluded)
@@ -484,7 +681,8 @@ EOF
 uninstall_units() {
   systemctl disable --now arch-autoupgrade.timer 2>/dev/null
   systemctl disable arch-autoupgrade-health.service 2>/dev/null
-  rm -f "${UNIT_DIR:?}"/arch-autoupgrade{.service,.timer,-health.service} "${SELF_INSTALLED:?}"
+  rm -f "${UNIT_DIR:?}"/arch-autoupgrade{.service,.timer,-health.service} "${SELF_INSTALLED:?}" \
+    /etc/pacman.d/hooks/90-restart-sshd.hook
   systemctl daemon-reload
   log "removed; state kept in $STATE"
 }
@@ -513,6 +711,7 @@ case "${1:-}" in
   --check) need_root "$@"; check ;;
   --ack-news) need_root "$@"; mkdir -p "$STATE"; ack_news && run ;;
   --promote) need_root "$@"; promote ;;
+  --promote-to) need_root "$@"; shift; promote_to "$@" ;;
   --health) need_root "$@"; health ;;
   --approve-aur) need_root "$@"; approve_aur "${2:-}" ;;
   --install) need_root "$@"; install_units ;;

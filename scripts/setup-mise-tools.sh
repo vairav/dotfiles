@@ -10,7 +10,12 @@
 # mise pins a global default here; a repo with its own mise.toml overrides it
 # automatically, which is the whole point of using mise for these.
 #
-# Idempotent - safe to run on every setup.
+# On Arch Linux, pacman already installs terraform, tflint, and packer from
+# packages/arch/devops.workstation.txt. Calling `mise use --global` there would
+# write an untracked ~/.config/mise/config.toml and duplicate them, so this
+# script exits early when pacman is present.
+#
+# Idempotent. Safe to run on every setup.
 
 set -euo pipefail
 
@@ -19,6 +24,11 @@ YELLOW='\033[1;33m'
 NC='\033[0m'
 info() { echo -e "${GREEN}[INFO]${NC} $1"; }
 warn() { echo -e "${YELLOW}[WARN]${NC} $1"; }
+
+if command -v pacman >/dev/null 2>&1; then
+    info "pacman installs terraform, tflint, and packer from packages/arch/devops.workstation.txt; skipping mise use --global."
+    exit 0
+fi
 
 # Workstation-tier tools. Laptops do not do IaC work.
 TOOLS=(
@@ -45,8 +55,9 @@ done
 # Warn about brew-installed copies shadowing mise shims. Machines set up
 # before this change have terraform/packer/tflint from Homebrew, and whichever
 # comes first on PATH wins - which silently defeats per-project pinning.
+brew_formulae="$(brew list --formula 2>/dev/null || true)"
 for old in terraform tflint packer; do
-    if brew list --formula 2>/dev/null | grep -qx "$old"; then
+    if grep -qx "$old" <<<"$brew_formulae"; then
         warn "Homebrew still has '$old' installed and it may shadow mise."
         warn "  Remove it with: brew uninstall $old"
     fi

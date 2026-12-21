@@ -1,0 +1,7 @@
+# Deno, the JavaScript runtime that the Deno projects under ~/workspace use.
+# rcm links this file to ~/.config/mise/conf.d/deno.toml on hosts tagged linux.
+#
+# Macs get Deno from tag-macos/config/mise/conf.d/python-tools.toml instead.
+# ~/.config/mise/config.toml must not name deno.
+[tools]
+deno = "latest"

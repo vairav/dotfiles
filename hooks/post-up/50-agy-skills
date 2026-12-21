@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+#
+# rcm post-up hook: let the Antigravity CLI (agy) use the same skills folder as
+# Claude Code, so one skill written once reaches both tools. Both read SKILL.md
+# folders with name and description frontmatter.
+#
+# agy reads personal skills from ~/.gemini/config/skills (Google's docs,
+# checked 2026-12-20). The CLI also reads ~/.gemini/skills and
+# ~/.gemini/antigravity-cli/skills, and a skill there wins on a name clash.
+#
+# This is a hook because the link target differs per machine: ~/.claude/skills
+# holds only the skills rcm delivered for that machine's tags. A real folder at
+# the agy path is left alone with a warning, because it may hold skills that no
+# repo tracks yet. Move those into a repo, delete the folder, and run rcup.
+#
+# Always exits 0, because a reporting step must not stop the steps after it.
+
+set -uo pipefail
+
+source_dir="$HOME/.claude/skills"
+link="$HOME/.gemini/config/skills"
+
+[[ -d "$source_dir" ]] || exit 0
+
+if [[ -L "$link" ]]; then
+  target=$(readlink "$link")
+  [[ "$target" == "$source_dir" ]] && exit 0
+  echo "[agy-skills] WARN: $link links to $target, not $source_dir, so it was left alone. Remove it and run rcup to share the Claude Code skills."
+  exit 0
+fi
+
+if [[ -e "$link" ]]; then
+  echo "[agy-skills] WARN: $link is a real folder, so it was not linked. Move its skills into a repo first."
+  exit 0
+fi
+
+if ! mkdir -p "$(dirname "$link")" 2>/dev/null || ! ln -s "$source_dir" "$link" 2>/dev/null; then
+  echo "[agy-skills] WARN: could not link $link to $source_dir."
+  exit 0
+fi
+
+if [[ -L "$link" ]]; then
+  echo "[agy-skills] linked $link to $source_dir"
+fi
+exit 0

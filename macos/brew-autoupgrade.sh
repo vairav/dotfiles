@@ -21,6 +21,9 @@
 # than the cask (it reads the version inside an app bundle; a package-installer cask
 # such as Zoom goes by Homebrew's own record).
 # Pinned formulae and casks are left alone by brew itself and left out here.
+# omp (can1357/tap/omp) is trusted by formula name before `brew outdated` so Homebrew
+# can load it, and only on a Mac where omp is installed (Vairav, 2026-12-23). The whole
+# tap is never trusted; a failed trust is logged and does not stop the run.
 #
 # A failed run (brew update failed, so nothing was upgraded) shows a dialog that
 # stays until dismissed and does not count as a good run, so the next evening
@@ -139,6 +142,26 @@ for c in json.load(sys.stdin)["casks"]:
   return 1
 }
 
+# Trusts only can1357/tap/omp, and only where omp is installed. Homebrew 6+ refuses to
+# load an untrusted formula, and an untrusted installed formula makes `brew outdated`
+# fail for every formula. Trust lives in trust.json by formula name and survives
+# version upgrades. Never trusts the tap or any other formula; a failure is logged
+# and never stops the rest of the job.
+trust_omp() {
+  local formula="can1357/tap/omp"
+  if ! brew list --formula "$formula" >/dev/null 2>&1; then
+    log "Skipping trust of $formula: omp is not installed on this Mac"
+    return 0
+  fi
+  step "Trusting formula $formula"
+  if run brew trust --formula "$formula"; then
+    log "Trust step done: $formula"
+  else
+    log "WARNING: could not trust $formula; continuing with the rest of the job"
+  fi
+  return 0
+}
+
 upgrade() {
   mkdir -p "$STATE_DIR"
   step "Updating the Homebrew package lists"
@@ -147,6 +170,8 @@ upgrade() {
     alert "Upgrade did not run: brew update failed. Run brew-autoupgrade.sh --now, or it retries tomorrow at 18:35. Log: $LOG"
     return 1
   fi
+
+  trust_omp
 
   # Pinned packages are still outdated to brew, and `brew upgrade` of a pinned one fails,
   # so a pin would land in "Needs you" on every run. The JSON's pinned field leaves them

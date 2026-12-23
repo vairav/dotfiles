@@ -89,6 +89,12 @@ LaunchAgent `local.vairav.brew-autoupgrade`.
   so an app that already updated itself is left alone. A cask that runs a vendor installer
   package (Zoom, for example) goes by Homebrew's own record instead. Pinned formulae and
   casks are left alone.
+- If omp (`can1357/tap/omp`) is installed, the job runs
+  `brew trust --formula can1357/tap/omp` after `brew update` and before `brew outdated`, so
+  Homebrew 6+ can load the formula. It trusts only that one formula, never the whole tap and
+  never any other untrusted formula, and leaves a Mac without omp alone. Trust is stored by
+  formula name in `trust.json` and lasts across version upgrades. A failed trust command is
+  logged and the rest of the run continues.
 - Nothing waits on a password. One tool or app that fails, for example a cask that needs your
   admin password or a formula whose link conflicts with another package, does not stop the rest.
   It is named under "Needs you" in a dialog at the end.

@@ -67,6 +67,25 @@ detect_distro() {
 
 # macOS (Homebrew)
 
+# The `tailscale` command. Brewfile.apps.personal and Brewfile.server carry the app cask
+# (tailscale-app); its installer puts the CLI inside the app bundle and on no PATH, and the
+# tailscale formula is deliberately not declared next to it (two daemons, see
+# Brewfile.devops). So the command is a link to the app's own CLI in ~/.local/bin, which the
+# dotfiles put on PATH. A `tailscale` already on PATH is left alone (titan has the formula
+# by hand, 2026-12-22). Without the app there is nothing to link: the cask needs an
+# administrator password, so it may not have installed from this script.
+link_tailscale_cli() {
+    local app_cli=/Applications/Tailscale.app/Contents/MacOS/Tailscale
+    command -v tailscale >/dev/null 2>&1 && return 0
+    if [[ ! -x $app_cli ]]; then
+        warn "No tailscale command and no Tailscale.app: install the tailscale-app cask (Brewfile.apps.personal)"
+        return 0
+    fi
+    mkdir -p "$HOME/.local/bin"
+    ln -sfn "$app_cli" "$HOME/.local/bin/tailscale"
+    info "Linked ~/.local/bin/tailscale to the Tailscale app's CLI"
+}
+
 # Per-entry fallback for a Brewfile that `brew bundle` refused as a whole.
 #
 # WHY THIS EXISTS. `brew bundle` pre-fetches every download in a file BEFORE
@@ -352,6 +371,39 @@ install_macos() {
         done
     fi
 
+    # Homebrew 6+ loads no formula, cask or command of a non-official tap until it is
+    # trusted, and an untrusted entry aborts the whole Brewfile (Brewfile.core). Trust here,
+    # in the setup script, what the selected Brewfiles take from a tap: `tap "a/b"` taps it,
+    # and `brew "a/b/c"` or `cask "a/b/c"` (two slashes: a tap entry) trusts that one formula
+    # or cask, never the whole tap. The Brewfile.core note says never to rely on the bundle
+    # to do it. Older Homebrew has no `brew trust` and needs none of this, so a failure is a
+    # warning, not a stop.
+    local entry kind name
+    while IFS= read -r entry; do
+        [[ -n $entry ]] || continue
+        kind=${entry%% *}; name=${entry#*\"}; name=${name%\"}
+        if [[ "$DRY_RUN" == "false" ]]; then
+            case $kind in
+                tap) brew tap "$name" >/dev/null 2>&1 || warn "Could not tap $name" ;;
+                brew|cask)
+                    # brew trust takes --formula for a brew entry and --cask for a cask.
+                    [[ $kind == brew ]] && kind=formula
+                    if brew trust "--$kind" "$name" 2>/dev/null; then
+                        info "Trusted $kind $name"
+                    else
+                        warn "Could not trust $kind $name (Homebrew without 'brew trust'?)"
+                    fi
+                    ;;
+            esac
+        else
+            case $kind in
+                tap) debug "Would run: brew tap $name" ;;
+                brew) debug "Would run: brew trust --formula $name" ;;
+                cask) debug "Would run: brew trust --cask $name" ;;
+            esac
+        fi
+    done <<<"$(grep -h -E '^(tap|brew|cask) "[^"]+"' "${brewfiles[@]}" 2>/dev/null |
+               awk -F'"' '$1 ~ /^tap/ || ($2 ~ /^[^\/]+\/[^\/]+\/[^\/]+$/ && $2 !~ /^homebrew\//) { print ($1 ~ /^tap/ ? "tap" : $1 ~ /^cask/ ? "cask" : "brew") " \"" $2 "\""; }' || true)"
     for brewfile in "${brewfiles[@]}"; do
         if [[ -f "$brewfile" ]]; then
             info "Installing from $(basename "$brewfile")..."
@@ -374,6 +426,13 @@ install_macos() {
         warn "The following ${#FAILED_PKGS[@]} package(s) could NOT be installed:"
         printf '       %s\n' "${FAILED_PKGS[@]}"
         warn "Everything else in those files DID install (per-entry fallback)."
+    fi
+
+    # The tailscale command, once the cask above may have put the app in place.
+    if [[ "$DRY_RUN" == "false" ]]; then
+        link_tailscale_cli
+    elif [[ -x /Applications/Tailscale.app/Contents/MacOS/Tailscale ]] && ! command -v tailscale >/dev/null 2>&1; then
+        debug "Would link ~/.local/bin/tailscale -> /Applications/Tailscale.app/Contents/MacOS/Tailscale"
     fi
 
     # Alacritty comes from its GitHub release, not a cask: Homebrew disabled

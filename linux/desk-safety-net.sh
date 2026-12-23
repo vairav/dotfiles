@@ -1,23 +1,20 @@
 #!/usr/bin/env bash
 #
-# Safety net for the EndeavourOS desks (plutus, elite): a machine that freezes
+# Safety net for the EndeavourOS desktops: a machine that freezes
 # reboots by itself, and the next boot sends one ntfy line that says why.
-# Vairav chose this on 2026-12-20, after plutus froze for almost three hours in
-# a kernel RCU stall (labs notes/projects/plutus-freeze-2026-12-20.md). Unsaved
-# work is lost in such a reboot, and that is accepted.
+# Unsaved work is lost in such a reboot, and that is accepted.
 #
 # RCU (read-copy-update) is the kernel's way of letting readers use shared data
 # without locks. A stall means one task or CPU never finished its read section,
-# and everything that waits for RCU hangs behind it: on 2026-12-20 that included
-# systemd's session setup, so even SSH logins hung.
+# and everything that waits for RCU hangs behind it, including session setup
+# and SSH logins.
 #
 # What --install sets up:
 #
 # 1. sysctl (/etc/sysctl.d/90-desk-safety-net.conf): a long RCU stall panics the
 #    kernel, and a panic reboots after 10 seconds. The kernel prints a stall
 #    report 60 seconds into a stall and every 3 minutes after, as two lines (a
-#    normal and an expedited report, a few seconds apart; measured on plutus
-#    for the stalls of 10-25, 11-25 and 12-20). Both count toward
+#    normal and an expedited report, a few seconds apart). Both count toward
 #    kernel.max_rcu_stall_to_panic, so the 7th report comes 10 minutes into
 #    the stall. A stall with no expedited reports reaches 7 after about 19
 #    minutes. The kernel keeps the count since boot, so short stalls that
@@ -31,10 +28,11 @@
 #    (/dev/watchdog0) and the board resets itself after 60 seconds without a
 #    feed, which covers a full lockup and a panic that hangs instead of
 #    rebooting (/etc/systemd/system.conf.d/90-desk-safety-net.conf). Neither the
-#    kernel driver nor systemd stops that timer for suspend, and the desks
-#    suspend daily (elite in s2idle, where the timer may keep counting). So the
-#    sleep services get a drop-in that disarms it before sleep, and refuses to
-#    sleep when it stays armed, and arms it again after.
+#    kernel driver nor systemd stops that timer for suspend. One power-saving
+#    mode keeps timers running while the rest of the machine sleeps, so its
+#    watchdog count may keep increasing. The sleep services get a drop-in that
+#    disarms the watchdog before sleep, refuses to sleep while it stays armed,
+#    and arms it again after.
 #
 # 3. Kernel command line (/etc/kernel/cmdline, written into the boot entries by
 #    reinstall-kernels): drops nowatchdog, which turned off the kernel's lockup
@@ -46,7 +44,7 @@
 #    looks at why the previous boot ended and sends one ntfy line when that was
 #    a panic, a hardware watchdog reset, or a boot that logged RCU stalls. The
 #    topic is the one arch-autoupgrade uses (/etc/arch-autoupgrade/ntfy-topic,
-#    from the 1Password item bank-sync-ntfy-topic). A line that cannot be sent
+#    from a private notification credential). A line that cannot be sent
 #    is kept and tried again 10 minutes later.
 #
 # Run it on each desk from the dotfiles clone, or copy it over first:

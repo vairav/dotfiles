@@ -13,8 +13,8 @@ Every machine picks one role (macOS and Linux alike):
 
 | Role | Meaning | Example machines |
 | ------------- | -------------------------------------------------- | ---------------------- |
-| `laptop` | Essentials of every category, nothing heavy | MacBook Air, elite |
-| `workstation` | Essentials + heavy `.workstation` tiers | plutus, desktop Macs |
+| `laptop` | Essentials of every category, nothing heavy | laptop Macs |
+| `workstation` | Essentials + heavy `.workstation` tiers | desktop Macs |
 | `desktop` | Alias for `workstation` (default) | |
 | `server` | Self-contained minimal set, CLI-focused | old M1 MacBooks |
 

@@ -2,13 +2,12 @@
 # before ~/.zshrc. rcm links this file on hosts tagged macos; the Linux desks
 # get no ~/.zprofile from the dotfiles.
 #
-# Installers append to this file (Homebrew, MacPorts, Kiro, Codex and the
-# Hermes Agent have so far). It is a link into the dotfiles repo, so their
+# Installers append tool-specific blocks to this file (package managers and
+# coding agents have done so). It is a link into the dotfiles repo, so their
 # edits show up in `git status` there: keep the lines worth keeping, and move
 # each new block above the mise block at the end.
 #
-# Brought under the dotfiles on 2026-12-20 with the lines titan had then. The
-# Homebrew and MacPorts lines are guarded so a Mac without them stays quiet.
+# The Homebrew and MacPorts lines are guarded so a Mac without them stays quiet.
 
 # Kiro CLI pre block. Keep at the top of this file.
 [[ -f "${HOME}/Library/Application Support/kiro-cli/shell/zprofile.pre.zsh" ]] && builtin source "${HOME}/Library/Application Support/kiro-cli/shell/zprofile.pre.zsh"
@@ -27,11 +26,11 @@ fi
 # Kiro CLI post block. Keep at the bottom of this file.
 [[ -f "${HOME}/Library/Application Support/kiro-cli/shell/zprofile.post.zsh" ]] && builtin source "${HOME}/Library/Application Support/kiro-cli/shell/zprofile.post.zsh"
 
-# Hermes Agent command
+# the agent CLI's PATH line
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac
 
 # >>> Codex installer >>>
-# Guarded like the Hermes line above, so ~/.local/bin is on PATH once.
+# Guarded like the PATH line above, so ~/.local/bin is on PATH once.
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac
 # <<< Codex installer <<<
 

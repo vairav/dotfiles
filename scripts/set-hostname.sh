@@ -9,7 +9,7 @@
 # macOS and Linux disagree about what "the hostname" even is:
 #
 #   macOS   three separate values, and setting only one leaves the machine
-#           inconsistent (a Mac can show up as "Vairav's MacBook Air" on the
+#           inconsistent (a Mac can show a different friendly name on the
 #           network while the shell prompt says something else):
 #             ComputerName   - the friendly name in System Settings / AirDrop
 #             HostName       - the network hostname

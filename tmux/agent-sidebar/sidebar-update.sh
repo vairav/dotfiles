@@ -3,7 +3,7 @@
 #
 # Keeps a local build of tmux-agent-sidebar (github.com/hiroppy/tmux-agent-sidebar, MIT) in step
 # with upstream releases, with our 4-line patch that turns off its two GitHub calls (the release
-# check against api.github.com and `gh pr view`). Vairav chose this over an upstream PR, 2026-11-27.
+# check against api.github.com and `gh pr view`).
 #
 # Each run: fetch release tags; if the newest tag is not the one installed, copy that tag into
 # releases/<tag>, apply local-no-network.patch with `git apply --3way`, build with

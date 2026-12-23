@@ -1,25 +1,26 @@
 #!/usr/bin/env bash
 #
-# Lets sessions on titan log in to the EndeavourOS desks (plutus, elite) as
-# vairav with the home-lab app key, without the 1Password SSH agent, which
-# locks overnight. Vairav chose this on 2026-11-26 over a separate app user.
+# Lets a trusted management session log in to EndeavourOS desktops with a
+# separate SSH app key, without a password-manager SSH agent.
 #
 # It writes one line to ~/.ssh/authorized_keys of the user who runs it:
 #
-#   from="<addresses>",no-agent-forwarding,no-X11-forwarding <app key> homelab-app@titan
+#   from="<addresses>",no-agent-forwarding,no-X11-forwarding <app key> <marker>
 #
 # The from= limit means only the listed source addresses can use the key.
-# The comment homelab-app@titan marks the line. A run replaces that one line
+# The default marker comment lives in `MARK` below. Its exact value is a
+# code decision, not an argument, so a reader can see the line it identifies.
+# A run replaces that one line
 # when its content changed and leaves every other line as it was. A second run
 # with the same arguments changes nothing.
 #
 # It refuses when the same key already sits on an unmarked line, because that
 # line would let the key in from anywhere and make the from= limit pointless.
 #
-# Run it on the desk as vairav. The desk has no 1Password access, so titan
-# reads the public key and passes it in (labs/homelab bin/desk-ssh shows how):
+# Run it on the desktop as the desk user. A trusted management machine reads
+# the public key and passes it in:
 #
-#   ssh vairav@<desk> bash -s -- --from 192.168.4.31 --key "'$PUB'" < linux/desk-app-key.sh
+#   ssh <desk-user>@<desk> bash -s -- --from <source-address> --key "'$PUB'" < linux/desk-app-key.sh
 #
 # Usage:
 #   desk-app-key.sh --from <addr[,addr...]> --key "<type> <base64>"

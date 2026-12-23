@@ -22,7 +22,7 @@
 # such as Zoom goes by Homebrew's own record).
 # Pinned formulae and casks are left alone by brew itself and left out here.
 # omp (can1357/tap/omp) is trusted by formula name before `brew outdated` so Homebrew
-# can load it, and only on a Mac where omp is installed (Vairav, 2026-12-23). The whole
+# can load it, and only on a Mac where omp is installed. The whole
 # tap is never trusted; a failed trust is logged and does not stop the run.
 #
 # A failed run (brew update failed, so nothing was upgraded) shows a dialog that
@@ -55,8 +55,8 @@ done
 unset _p
 export PATH="$BREW_PREFIX/bin:$BREW_PREFIX/sbin:/usr/bin:/bin:/usr/sbin:/sbin"
 export HOMEBREW_NO_ENV_HINTS=1 HOMEBREW_NO_INSTALL_CLEANUP=1
-# Self-updating (auto_updates) apps are upgraded here too, next to their own updaters
-# (Vairav, 2026-12-20). For an app bundle Homebrew 7 upgrades only when the app's own
+# Self-updating (`auto_updates`) apps are upgraded here too, next to their own updaters.
+# For an app bundle, Homebrew 7 upgrades only when the app's own
 # version is older than the cask, so an app that already updated itself is left alone.
 # Do not set HOMEBREW_NO_UPGRADE_AUTO_UPDATES_CASKS.
 
@@ -252,10 +252,10 @@ upgrade() {
   run brew cleanup --prune=30 || log "cleanup failed (not fatal)"
   echo "$NOW" >"$LAST_GOOD"
 
-  # Smoke test (2026-12-20), after the upgrades and the cleanup: every mise-owned tool still
-  # starts, and no Homebrew script points at an interpreter that is gone. bean-check and
-  # bean-query broke that way unnoticed when Homebrew removed python@3.14. Anything here
-  # goes into the evening alert.
+  # Smoke test after upgrades and cleanup: every mise-owned tool still starts,
+  # and no Homebrew script points at an interpreter that is gone. A Python app
+  # that broke because an interpreter was removed is reported in the evening
+  # alert.
   step "Checking that the tools still start"
   local broken=() c f first interp ver
   for c in python3 node go uv deno bean-check bean-query fava ansible-playbook ansible-lint yamllint aws git-filter-repo rich nvr pre-commit ranger http pipenv yt-dlp speedtest-cli oci; do

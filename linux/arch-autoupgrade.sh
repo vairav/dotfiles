@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 #
-# Arch auto-upgrade for the EndeavourOS desks (plutus, elite). The Linux
-# counterpart of macos/brew-autoupgrade.sh. Plan and decisions:
-# labs notes/architecture/arch-autoupgrade-plan.md.
+# Arch auto-upgrade for the EndeavourOS desktops. The Linux counterpart of
+# macos/brew-autoupgrade.sh.
 #
 # A root systemd timer runs this every day at 04:30 Eastern. It may wake a
 # sleeping machine, and it holds off sleep while it works.
@@ -20,18 +19,18 @@
 #      need a restart, and held packages that have a newer version waiting.
 #
 # Alerts: one line per event to ntfy (topic in /etc/arch-autoupgrade/ntfy-topic,
-# from the 1Password item bank-sync-ntfy-topic), the same path the home-lab
+# from a private notification credential), the same path the home-lab
 # health checks use. Desktop notifications carry the details.
 #
-# Held packages (the kernel, NVIDIA and X server set on plutus) move only with
+# Held packages (the kernel, NVIDIA and X server set) move only with
 # --promote, run by hand. The X server is held with the driver because the
 # NVIDIA X driver must accept its driver ABI: xorg-server 26 next to the held
-# NVIDIA 615 left plutus without a login screen (2026-12-19). --promote upgrades
+# A mismatched NVIDIA driver and X server can leave the login screen unusable. --promote upgrades
 # the whole set and reboots. A boot-time health check reads the logs a minute
 # after boot (no login needed, because a broken driver can leave the login
 # screen black): driver loaded, no flip timeouts or Xid errors, and the login
 # screen's X server started.
-# When Vairav logs in within 30 minutes, it also checks that Hyprland shows as
+# When a user logs in within 30 minutes, it also checks that the desktop shows as
 # many monitors as before. Pass: the hold stays in place on the new versions.
 # Fail: the previous versions come back from the pacman cache, an alert goes
 # out, and the machine reboots again.
@@ -84,7 +83,7 @@ notify() {
     notify-send -a arch-autoupgrade -u "$urgency" "$title" "$body" 2>/dev/null || true
 }
 
-# One short line to ntfy, for anything that needs Vairav. Level is WARN or INFO.
+# One short line to ntfy for anything that needs attention. Level is WARN or INFO.
 alert() {
   local line
   line="$1 arch-autoupgrade $(hostname): $2"
@@ -244,8 +243,7 @@ needs_restart() {
 # keeps every open session, because Arch's sshd.service uses KillMode=process.
 # The pacman hook written by --install restarts it after each openssh upgrade;
 # this catches a listener that is stale anyway (an upgrade from before the hook,
-# or one the hook missed) and restarts it. (The SSH hang on plutus on 2026-12-20
-# was a kernel stall, not this.)
+# or one the hook missed) and restarts it.
 restart_stale_sshd() {
   local pid
   if ! systemctl is-active --quiet sshd.service; then
@@ -538,7 +536,7 @@ health() {
   expect="$(cat "$STATE/expect-monitors" 2>/dev/null || echo 1)"
 
   # Kernel side first. It needs no login, and a broken driver can leave the
-  # login screen black, so this check must not wait for Vairav.
+  # login screen black, so this check must not wait for a login.
   [[ -n "$DRYRUN" ]] || sleep 60
   reason="$(driver_problem)"
   if [[ -z "$reason" && -s "$STATE/expect-kernel" && "$(uname -r)" != "$(cat "$STATE/expect-kernel")" ]]; then

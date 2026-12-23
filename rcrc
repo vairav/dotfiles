@@ -33,8 +33,8 @@ DOTFILES_DIRS="$HOME/workspace/dotfiles"
 # ssh/ here holds settings copied to other devices by hand, so it is excluded
 # for this repo only (DIR:pattern). A bare ssh would also drop every ssh/
 # folder of any other dotfiles directory, tag and host folders included.
-# __pycache__ and .pytest_cache are Python test caches (the vault's config/ai-lanes
-# tests write them), never config: rcm linked one into ~/.config on 2026-12-20.
+# __pycache__ and .pytest_cache are Python test caches, never config:
+# rcm linked one into ~/.config in an earlier setup.
 EXCLUDES="README.md ./CLAUDE.md ./AGENTS.md .git .gitignore .gitmodules .brew .cask .osx docs packages hooks setup_mac.sh setup_ubuntu.sh brew prompt ls $HOME/workspace/dotfiles:ssh sublime termux tridactyl vim zsh tmux git mise.toml ml4w config/hypr rcrc.local .rcm-not-linked __pycache__ .pytest_cache"
 
 # rcrc.local is machine state that install.sh writes, never a file to link.

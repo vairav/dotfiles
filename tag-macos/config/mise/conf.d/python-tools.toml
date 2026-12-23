@@ -1,10 +1,10 @@
 # Python command-line tools on the Macs, from mise instead of Homebrew. rcm links
 # this file to ~/.config/mise/conf.d/python-tools.toml on hosts tagged macos.
 #
-# Why (Vairav, 2026-12-20): Homebrew builds each Python app's virtualenv on its own
-# python@3.x and removes that Python on a later upgrade. On 2026-12-20 bean-check
-# and bean-query (beancount, beanquery), git-filter-repo and rich all failed with
-# "bad interpreter" because python@3.14 and python@3.13 were gone.
+# Homebrew builds each Python app's virtualenv on its own python@3.x and removes
+# that Python on a later upgrade. Tools that depend on the removed interpreter
+# print "bad interpreter" and fail to start. This happened to Python 3.14
+# and 3.13 virtualenvs after their interpreter directories were removed.
 #
 # Each tool gets its own virtualenv, built by uv on a Python that uv downloads and
 # keeps itself (--managed-python), pinned to the 3.14 line (--python 3.14). uv
@@ -48,7 +48,7 @@ deno = "latest"
 # The ansible community package brings the collections (community.general,
 # community.docker, ansible.posix); ansible-playbook and the other commands come
 # from ansible-core, hence --with-executables-from. The --with libraries are the
-# ones the homelab and fleet roles use on the controller, which Homebrew's ansible
+# ones the automation roles use on the controller, which Homebrew's ansible
 # bundled: passlib and bcrypt (password_hash), netaddr (ipaddr), jmespath
 # (json_query), dnspython (dig), docker, requests, paramiko and xmltodict. Homebrew's
 # also had boto3, botocore and pexpect; no role uses the AWS or expect modules

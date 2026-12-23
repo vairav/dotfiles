@@ -270,6 +270,17 @@ Terraform, AWS CLI, Ansible, Packer, etc. Workstation only. Tailscale ships
 as a cask in Brewfile.apps.personal/Brewfile.server instead. An Azure client
 gets its CLI from `--vendor azure`.
 
+### Tailscale CLI wrapper on macOS
+
+The `tailscale-app` cask puts the CLI inside `Tailscale.app`, not on PATH. A symlink to
+the binary inside the bundle crashes with an unknown bundle-identifier error when run.
+So `packages/install.sh` writes `~/.local/bin/tailscale` as a two-line wrapper script
+(`#!/bin/sh`, then `exec` of the full bundle path with `"$@"`). It replaces an old
+symlink made by the installer and refreshes its own wrapper; any other file or symlink
+at that path, or a `tailscale` command already on PATH elsewhere, is left alone. A
+failure to write the wrapper only warns (`tailscale wrapper incomplete`) and does not
+stop the rest of `packages/install.sh`.
+
 ### playground
 
 Tools under evaluation. Uncomment to test, then decide to keep or remove.

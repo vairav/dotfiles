@@ -68,22 +68,48 @@ detect_distro() {
 # macOS (Homebrew)
 
 # The `tailscale` command. Brewfile.apps.personal and Brewfile.server carry the app cask
-# (tailscale-app); its installer puts the CLI inside the app bundle and on no PATH, and the
-# tailscale formula is deliberately not declared next to it (two daemons, see
-# Brewfile.devops). So the command is a link to the app's own CLI in ~/.local/bin, which the
-# dotfiles put on PATH. A `tailscale` already on PATH is left alone (titan has the formula
-# by hand, 2026-12-22). Without the app there is nothing to link: the cask needs an
-# administrator password, so it may not have installed from this script.
+# (tailscale-app), whose CLI lives inside the app bundle. Calling that binary through a
+# symlink crashes with an unknown bundle identifier error, so ~/.local/bin/tailscale is
+# a two-line wrapper that execs the real binary path. An old symlink made by this step
+# is replaced; our own wrapper is rewritten to the same content; a foreign file or
+# symlink at that path, or a tailscale command elsewhere on PATH, is left alone.
+# Without the app there is nothing to wrap: the cask needs an administrator password.
 link_tailscale_cli() {
     local app_cli=/Applications/Tailscale.app/Contents/MacOS/Tailscale
-    command -v tailscale >/dev/null 2>&1 && return 0
+    local target="$HOME/.local/bin/tailscale" expected tmp link_dest
+    expected=$(printf '#!/bin/sh\nexec %s "$@"\n' "$app_cli")
+    if [[ -L $target ]]; then
+        link_dest=$(readlink "$target")
+        if [[ $link_dest != "$app_cli" ]]; then
+            info "Kept symlink at ~/.local/bin/tailscale (not made by this installer)"
+            return 0
+        fi
+    elif [[ -e $target ]]; then
+        if printf '%s\n' "$expected" | cmp -s - "$target" 2>/dev/null && [[ -x $target ]]; then
+            info "tailscale wrapper already installed at ~/.local/bin/tailscale"
+            return 0
+        fi
+        if ! printf '%s\n' "$expected" | cmp -s - "$target" 2>/dev/null; then
+            info "Kept file at ~/.local/bin/tailscale (not made by this installer)"
+            return 0
+        fi
+    elif command -v tailscale >/dev/null 2>&1; then
+        info "Kept tailscale command already on PATH ($(command -v tailscale))"
+        return 0
+    fi
     if [[ ! -x $app_cli ]]; then
         warn "No tailscale command and no Tailscale.app: install the tailscale-app cask (Brewfile.apps.personal)"
         return 0
     fi
     mkdir -p "$HOME/.local/bin"
-    ln -sfn "$app_cli" "$HOME/.local/bin/tailscale"
-    info "Linked ~/.local/bin/tailscale to the Tailscale app's CLI"
+    tmp=$(mktemp "$HOME/.local/bin/.tailscale.XXXXXX") || return 1
+    if printf '%s\n' "$expected" >"$tmp" && chmod 755 "$tmp" && mv -f "$tmp" "$target"; then
+        info "Installed ~/.local/bin/tailscale wrapper for the Tailscale app's CLI"
+    else
+        rm -f "$tmp"
+        warn "Could not write ~/.local/bin/tailscale wrapper"
+        return 1
+    fi
 }
 
 # Per-entry fallback for a Brewfile that `brew bundle` refused as a whole.
@@ -430,9 +456,9 @@ install_macos() {
 
     # The tailscale command, once the cask above may have put the app in place.
     if [[ "$DRY_RUN" == "false" ]]; then
-        link_tailscale_cli
+        link_tailscale_cli || warn "tailscale wrapper incomplete"
     elif [[ -x /Applications/Tailscale.app/Contents/MacOS/Tailscale ]] && ! command -v tailscale >/dev/null 2>&1; then
-        debug "Would link ~/.local/bin/tailscale -> /Applications/Tailscale.app/Contents/MacOS/Tailscale"
+        debug "Would install ~/.local/bin/tailscale wrapper execing the Tailscale app CLI"
     fi
 
     # Alacritty comes from its GitHub release, not a cask: Homebrew disabled

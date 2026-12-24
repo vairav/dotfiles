@@ -454,6 +454,43 @@ restore_prev() {
   [[ -z "$bad" ]] || { log "after the rollback: $bad"; return 1; }
 }
 
+# True while the desktop user's firefox or firefox-bin process is still alive.
+firefox_running() {
+  pgrep -u "$DESK_UID" -x firefox >/dev/null 2>&1 ||
+    pgrep -u "$DESK_UID" -x firefox-bin >/dev/null 2>&1
+}
+
+# End Firefox of the desktop user before the desktop goes away. Otherwise the
+# desktop closes its windows one by one, and only the last one comes back.
+# SIGTERM is a clean quit from Firefox 163 on. The next start then shows the
+# windows only with browser.startup.page=3 ("Open previous windows and tabs").
+# Up to 162 SIGTERM ends Firefox at once, and the next start recovers every
+# window by itself. A page that asks "Leave page?" stops the clean quit, so after
+# 60 s Firefox is killed: its saved session still has every window. Returns 0
+# either way, so Firefox never blocks a planned reboot. Called only right before
+# systemctl reboot.
+quit_firefox_for_reboot() {
+  if ! firefox_running; then
+    return 0
+  fi
+  log "asking Firefox of $DESK_USER (uid $DESK_UID) to quit: SIGTERM to firefox and firefox-bin before reboot"
+  pkill -TERM -u "$DESK_UID" -x firefox 2>/dev/null || true
+  pkill -TERM -u "$DESK_UID" -x firefox-bin 2>/dev/null || true
+  local waited=0
+  while ((waited < 60)) && firefox_running; do
+    sleep 1
+    waited=$((waited + 1))
+  done
+  if firefox_running; then
+    log "Firefox of $DESK_USER (uid $DESK_UID) still running after 60s; killing it so its saved session keeps every window, then rebooting as planned"
+    pkill -KILL -u "$DESK_UID" -x firefox 2>/dev/null || true
+    pkill -KILL -u "$DESK_UID" -x firefox-bin 2>/dev/null || true
+  else
+    log "Firefox quit after ${waited}s"
+  fi
+  return 0
+}
+
 # After the held set changed: roll back at once if the next boot would fail,
 # else reboot into the health check.
 finish_promote() {
@@ -482,6 +519,7 @@ finish_promote() {
     return 0
   fi
   log "rebooting for the health check"
+  quit_firefox_for_reboot
   systemctl reboot
 }
 
@@ -642,7 +680,12 @@ rollback() {
   fi
   echo "$(date '+%F %T') rolled back: $reason" >>"$STATE/history"
   alert WARN "promotion failed ($reason), rolled back to the previous kernel and driver, rebooting"
-  if [[ -n "$NOREBOOT" ]]; then log "reboot skipped (ARCH_AUTOUPGRADE_NOREBOOT)"; else systemctl reboot; fi
+  if [[ -n "$NOREBOOT" ]]; then
+    log "reboot skipped (ARCH_AUTOUPGRADE_NOREBOOT)"
+  else
+    quit_firefox_for_reboot
+    systemctl reboot
+  fi
 }
 
 # --- Install, check -------------------------------------------------------------

@@ -9,14 +9,24 @@
 
 export DOTFILES="$HOME/workspace/dotfiles"
 
-# Default to zim
-: ${ZSH_FRAMEWORK:=zim}
-
 # Common settings
 source $DOTFILES/zsh/common/history.zsh
 source $DOTFILES/zsh/common/keybindings.zsh
 source $DOTFILES/zsh/common/exports.zsh
 source $DOTFILES/zsh/common/clipboard.zsh
+
+# ZSH_FRAMEWORK has to be known before the framework, so only its assignment is
+# read out of ~/.zshrc.local here. The file itself runs once, at the end.
+if [[ -f ~/.zshrc.local && -r ~/.zshrc.local ]]; then
+  while IFS= read -r _line || [[ -n $_line ]]; do
+    [[ $_line == *ZSH_FRAMEWORK=* && $_line =~ '^(export[[:space:]]+)?ZSH_FRAMEWORK=["'\'']?([A-Za-z0-9_-]+)' ]] &&
+      ZSH_FRAMEWORK=$match[2]
+  done < ~/.zshrc.local
+  unset _line match mbegin mend MATCH MBEGIN MEND
+fi
+
+# Default to zim
+: ${ZSH_FRAMEWORK:=zim}
 
 # Framework
 if [[ -f $DOTFILES/zsh/frameworks/${ZSH_FRAMEWORK}/init.zsh ]]; then

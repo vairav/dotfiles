@@ -116,8 +116,33 @@ detect_os() {
 
 OS=$(detect_os)
 
+# Answers come from the terminal, never from stdin. The documented quick start
+# pipes this script into bash, so stdin is the script itself: a `read` there
+# meets EOF at once, and `set -e` turns that into an abort at the first
+# question, before any setup ran. With no terminal to ask on, the bracketed
+# default is used and the run says so.
+have_tty() { (exec </dev/tty) 2>/dev/null; }
+
+# ask_choice VAR DEFAULT PROMPT
+ask_choice() {
+  local __var=$1 __default=$2 __prompt=$3 __reply=""
+  if have_tty; then
+    if ! read -r -p "$__prompt" __reply </dev/tty; then
+      echo
+      warn "input closed at \"$__prompt\", stopping"
+      exit 1
+    fi
+  else
+    warn "no terminal to ask on, using the default for \"$__prompt\" $__default"
+    __reply=$__default
+  fi
+  printf -v "$__var" '%s' "$__reply"
+}
+
 # Interactive prompts
 ask_questions() {
+  # ask_choice assigns this indirectly, through its variable name.
+  local choice=""
   if [[ "$NON_INTERACTIVE" == true ]]; then
     return
   fi
@@ -130,7 +155,7 @@ ask_questions() {
     echo "  1) Work (adds MS Office)"
     echo "  2) Personal (adds Rogue Amoeba apps)"
     echo "  3) Neither (skip extras)"
-    read -p "Choice [3]: " choice
+    ask_choice choice 3 "Choice [3]: "
     case $choice in
       1) MACHINE_TYPE="work" ;;
       2) MACHINE_TYPE="personal" ;;
@@ -148,7 +173,7 @@ ask_questions() {
       echo ""
       echo "  1) Yes, using ml4w"
       echo "  2) No, use dotfiles configs"
-      read -p "Choice [2]: " choice
+      ask_choice choice 2 "Choice [2]: "
       case $choice in
         1) USE_ML4W="yes" ;;
         *) USE_ML4W="no" ;;
@@ -339,6 +364,7 @@ setup_dotfiles() {
 setup_rcrc_local() {
   local tags=""
   local excludes=""
+  local current_tags="" current_hostname=""
 
   # Determine tags
   case $OS in
@@ -365,12 +391,37 @@ setup_rcrc_local() {
     excludes="config/kitty config/hypr"
   fi
 
-  info "Creating ~/.rcrc.local..."
-
   # An older layout kept ~/.rcrc.local as a symlink into an overlay repo. Once
   # that repo stops tracking the file the link dangles, and `cat >` would write
   # through it, leaving a stray rcrc.local inside the repo. Replace the link.
   [[ -L ~/.rcrc.local ]] && rm -f ~/.rcrc.local
+
+  # A non-empty ~/.rcrc.local is the user's own file. It can name a second
+  # DOTFILES_DIRS or extra EXCLUDES, and truncating it on every run quietly
+  # dropped those out of the link plan. Keep it, and say what this run would
+  # have written so a changed profile is visible instead of silent.
+  if [[ -s ~/.rcrc.local ]]; then
+    # Older runs wrote an assignment that replaced rcrc's base EXCLUDES.
+    # shellcheck disable=SC2016  # EXCLUDES must stay literal until rcrc sources it
+    if grep -qx 'EXCLUDES="config/kitty config/hypr"' ~/.rcrc.local; then
+      sed 's#^EXCLUDES="config/kitty#EXCLUDES="${EXCLUDES:-} config/kitty#' ~/.rcrc.local \
+        >~/.rcrc.local.new && mv ~/.rcrc.local.new ~/.rcrc.local
+    elif [[ -n "$excludes" ]] && ! grep -q '^EXCLUDES=.*config/kitty' ~/.rcrc.local; then
+      printf '\nEXCLUDES="${EXCLUDES:-} %s"\n' "$excludes" >>~/.rcrc.local
+    fi
+    info "Keeping the existing ~/.rcrc.local:"
+    cat ~/.rcrc.local
+    current_tags="$(sed -n 's/^TAGS="\(.*\)"$/\1/p' ~/.rcrc.local | tail -1)"
+    current_hostname="$(sed -n 's/^HOSTNAME="\(.*\)"$/\1/p' ~/.rcrc.local | tail -1)"
+    [[ "$current_tags" == "$tags" ]] ||
+      warn "this run would have set TAGS=\"$tags\", the file says TAGS=\"$current_tags\""
+    [[ -z "$current_hostname" || "$current_hostname" == "$(hostname -s)" ]] ||
+      warn "this run sees HOSTNAME=\"$(hostname -s)\", the file says HOSTNAME=\"$current_hostname\""
+    echo ""
+    return 0
+  fi
+
+  info "Creating ~/.rcrc.local..."
 
   # Build the file
   cat > ~/.rcrc.local << EOF
@@ -393,7 +444,10 @@ EOF
     echo "" >> ~/.rcrc.local
     echo "# Excludes for ml4w compatibility" >> ~/.rcrc.local
     echo "# ml4w manages kitty and hyprland configs" >> ~/.rcrc.local
-    echo "EXCLUDES=\"$excludes\"" >> ~/.rcrc.local
+    # Appended, never assigned. rcrc sets the base EXCLUDES and then sources
+    # this file, so an assignment here dropped every base exclusion and rcm
+    # linked docs, packages and hooks into the home directory.
+    echo "EXCLUDES=\"\${EXCLUDES:-} $excludes\"" >> ~/.rcrc.local
   fi
 
   echo ""

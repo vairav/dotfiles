@@ -8,6 +8,11 @@ Personal dotfiles for Mac, Arch, and Debian managed with [rcm](https://github.co
 curl -fsSL https://raw.githubusercontent.com/vairav/dotfiles/main/install.sh | bash
 ```
 
+The questions are asked on your terminal, not on the pipe: which extras a work
+or personal machine gets, and on Linux whether you use ml4w. Where there is no
+terminal to ask on, the installer takes the bracketed defaults (neither, and no
+ml4w) and says so instead of stopping at the first question.
+
 Options:
 ```bash
 --server        # Minimal server setup (no GUI)

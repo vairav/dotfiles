@@ -11,23 +11,29 @@ alias c='clear'
 
 # Modern replacements
 command -v bat &>/dev/null && alias cat='bat'
-# eza is a baseline package on every machine (core/server lists) - no fallbacks,
-# so ls/ll/la behave identically everywhere
+
+# eza replaces ls here, but eza with no path reads its standard input to the end.
+# A shell whose stdin is an open socket (an agent's background shell) therefore
+# hangs on `ls`, and with /dev/null as input eza lists nothing and says nothing.
+# Decide at call time: eza only when input AND output are a terminal, else the
+# plain ls, so agents and scripts keep the normal ls flags (-t, -T, -S mean other
+# things in eza and end with an error there). `command` always runs the real ls.
 #
 # `--icons=auto`, NOT a bare `--icons`. In current eza the flag takes an
 # OPTIONAL value (always|auto|never), so a bare `--icons` immediately followed
 # by a path swallows the path as its value and eza exits 2:
 #     ls ~/.tmux/plugins  ->  error: invalid value '/Users/...' for '--icons'
 # Bare `ls` worked, and so did `ls -la <path>` (the flag stops at the next
-# `-`), so this only broke the bare `<alias> <path>` form - the most common one
-# there is. It reads as an empty or missing directory rather than an error,
-# which is exactly how it cost a wrong conclusion here: a check for TPM
-# reported "never installed" for a directory that had been fully populated for
-# three hours. Attaching the value with `=` removes the ambiguity entirely.
-alias ls='eza --icons=auto'
-alias ll='eza -al --icons=auto'
-alias lt='eza -a --tree --level=1 --icons=auto'
-alias la='eza -a --icons=auto'
+# `-`). Attaching the value with `=` removes that ambiguity entirely.
+# zim's utility module defines ls/ll as colour aliases; an alias and a function of
+# the same name break each other in zsh, so drop them before defining the functions.
+unalias ls ll la lt 2>/dev/null || true
+ls() { if [[ -t 0 && -t 1 ]]; then eza --icons=auto "$@";                      else command ls "$@";    fi }
+ll() { if [[ -t 0 && -t 1 ]]; then eza -al --icons=auto "$@";                  else command ls -al "$@"; fi }
+la() { if [[ -t 0 && -t 1 ]]; then eza -a --icons=auto "$@";                   else command ls -a "$@"; fi }
+lt() { if [[ -t 0 && -t 1 ]]; then eza -a --tree --level=1 --icons=auto "$@";  else command ls -a "$@"; fi }
+# An alias completed as eza did, a function needs to be told.
+(( ${+functions[compdef]} )) && compdef ls=eza ll=eza la=eza lt=eza 2>/dev/null
 
 # Power commands
 if [[ "$OSTYPE" == "darwin"* ]]; then

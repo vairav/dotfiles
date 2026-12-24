@@ -24,12 +24,18 @@
 # replaces with this symlink - so a machine-local helper never survives setup.
 # The bare `helper =` clears any system-level helper (osxkeychain) so a stale
 # cached credential cannot shadow the gh token.
+# The `!f() { ... }; f` wrapper finds gh when PATH is only the short one of a
+# non-login shell (`ssh HOST 'git pull'`): it tries PATH, then every Homebrew
+# place (macOS Apple Silicon /opt/homebrew/bin, macOS Intel /usr/local/bin, Linux
+# /home/linuxbrew/.linuxbrew/bin), and fails with a clear line when gh is absent.
+# git adds the operation (get, store, erase) as an argument, so "$@" must reach gh.
+# The token itself only ever travels on stdin/stdout, never in argv or a log.
 [credential "https://github.com"]
   helper =
-  helper = !gh auth git-credential
+  helper = "!f() { gh=$(command -v gh 2>/dev/null) || for p in /opt/homebrew/bin/gh /usr/local/bin/gh /home/linuxbrew/.linuxbrew/bin/gh; do [ -x \"$p\" ] && { gh=$p; break; }; done; if [ -z \"$gh\" ]; then echo 'credential-gh: gh not found (install the GitHub CLI or add it to PATH)' >&2; exit 1; fi; exec \"$gh\" auth git-credential \"$@\"; }; f"
 [credential "https://gist.github.com"]
   helper =
-  helper = !gh auth git-credential
+  helper = "!f() { gh=$(command -v gh 2>/dev/null) || for p in /opt/homebrew/bin/gh /usr/local/bin/gh /home/linuxbrew/.linuxbrew/bin/gh; do [ -x \"$p\" ] && { gh=$p; break; }; done; if [ -z \"$gh\" ]; then echo 'credential-gh: gh not found (install the GitHub CLI or add it to PATH)' >&2; exit 1; fi; exec \"$gh\" auth git-credential \"$@\"; }; f"
 
 [help]
   autocorrect = prompt

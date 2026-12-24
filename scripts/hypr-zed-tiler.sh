@@ -21,19 +21,30 @@ fi
 
 echo "Listening for Zed windows on Hyprland socket..."
 
+ZED_CLASS=dev.zed.Zed
+
 socat -U - "UNIX-CONNECT:$SOCKET_PATH" | while IFS= read -r event; do
-    # Event format: openwindow>>ADDRESS,WORKSPACE,CLASS,TITLE
-    if [[ "$event" == openwindow\>\>* && "$event" == *"dev.zed.Zed"* ]]; then
-        # Extract window address from event
-        window_addr=$(echo "$event" | cut -d'>' -f3 | cut -d',' -f1)
+    # Event format: openwindow>>ADDRESS,WORKSPACE,CLASS,TITLE. The title is the
+    # last field and may itself contain commas, so only the three fields before
+    # it are split off, and the rest is left as the title.
+    [[ "$event" == openwindow\>\>* ]] || continue
+    payload=${event#openwindow>>}
+    window_addr=${payload%%,*}
+    rest=${payload#*,}
+    rest=${rest#*,}
+    window_class=${rest%%,*}
 
-        # Small delay to ensure window is fully initialized
-        sleep 0.1
+    # Compare the class field, never the whole event: matching the event made
+    # any window whose TITLE happened to contain the class a target, so a
+    # terminal editing this very script got toggled out of its tiling.
+    [[ "$window_class" == "$ZED_CLASS" ]] || continue
 
-        # Toggle floating to tile the window
-        hyprctl dispatch togglefloating "address:0x$window_addr" >/dev/null 2>&1 || \
-        hyprctl dispatch togglefloating "class:dev.zed.Zed" >/dev/null 2>&1
+    # Small delay to ensure window is fully initialized
+    sleep 0.1
 
-        echo "Tiled Zed window: $window_addr"
-    fi
+    # Toggle floating to tile the window
+    hyprctl dispatch togglefloating "address:0x$window_addr" >/dev/null 2>&1 || \
+    hyprctl dispatch togglefloating "class:$ZED_CLASS" >/dev/null 2>&1
+
+    echo "Tiled Zed window: $window_addr"
 done

@@ -37,9 +37,17 @@ if [[ -f "$DOCK_JSON" ]]; then
   elif [[ "$(jq -r '.dock.autohide' "$DOCK_JSON")" == "true" ]]; then
     info "dock.json: autohide already true"
   else
-    tmp="$(mktemp "$DOCK_JSON.XXXXXX")"
-    jq '.dock.autohide = true' "$DOCK_JSON" > "$tmp" && mv "$tmp" "$DOCK_JSON"
-    info "dock.json: set dock.autohide = true"
+    tmp="$(mktemp "$DOCK_JSON.XXXXXX" 2>/dev/null)" || tmp=""
+    if [[ -n "$tmp" ]] && jq -e '.dock.autohide = true' "$DOCK_JSON" >"$tmp" &&
+       mv "$tmp" "$DOCK_JSON"; then
+      info "dock.json: set dock.autohide = true"
+    else
+      # jq leaves the original alone on a parse error, so the honest report is
+      # that nothing changed. The half-written temporary must not stay next to
+      # a file ml4w's settings app reads.
+      [[ -n "$tmp" ]] && rm -f "$tmp"
+      warn "dock.json: dock.autohide not set, the patch did not apply"
+    fi
   fi
 else
   # Pre-quickshell ml4w drives nwg-dock-hyprland instead:

@@ -16,12 +16,15 @@
 #                              apps, wake the displays (caffeinate -u) and
 #                              keep them lit with an Amphetamine session
 #                              that ends itself 15 min after the bell
-#   market day, post-close  -> ONE quit at the close transition, then hands
-#                              off; apps started manually later stay up
+#   market day, post-close  -> ONE quit at the close transition, and only of a
+#                              session this agent opened at today's open;
+#                              apps started manually later stay up
 #
 # Inside the window this is still a reconciler - a reboot at 08:05 gets its
-# apps, a crashed app relaunches within one tick, a close missed while the
-# agent was down is caught by the first later tick (still exactly one quit).
+# apps, a crashed app relaunches within one tick. A close missed while the
+# agent was down is deliberately NOT acted on: without today's "open" state
+# there is no way to tell its own session from one the user started by hand,
+# and quitting a manual evening session costs more than one app left open.
 # The open/close transitions are one-shot, tracked in a state file under
 # ~/.local/state/trading-window/ (regenerable; safe to delete).
 #
@@ -165,10 +168,18 @@ case "$(phase_for "$day" "$hhmm" "$dow")" in
     ;;
   post-close)
     if [ "$state" != "$day closed" ]; then
-      quit_apps                                       # the one quit of the day
+      # The one quit of the day belongs to a session this agent opened: only
+      # the state "$day open" proves it managed today. An empty or stale state
+      # means the agent was not running at the open, so whatever is up now was
+      # started by hand in the evening and must stay up.
+      if [ "$state" = "$day open" ]; then
+        quit_apps                                     # the one quit of the day
+        logger -t trading-window "market closed $day - apps quit once, hands off now"
+      else
+        logger -t trading-window "market closed $day - no session of ours, hands off"
+      fi
       mkdir -p "$STATE_DIR"
       printf '%s closed\n' "$day" > "$STATE_FILE"
-      logger -t trading-window "market closed $day - apps quit once, hands off now"
     fi
     ;;
 esac

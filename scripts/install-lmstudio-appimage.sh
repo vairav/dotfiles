@@ -14,7 +14,10 @@
 # (after that LM Studio updates itself), but always refreshes the launcher entry
 # and the lm-studio command.
 #
-# Never exits non-zero - a failed download must not fail the whole install.
+# A failed download exits 0: LM Studio is optional and must not fail the whole
+# install. A launcher or command that could not be written exits 1, so the
+# caller reports an incomplete integration instead of this script claiming it
+# is in place.
 
 set -uo pipefail
 
@@ -73,13 +76,21 @@ else
 fi
 
 # --- desktop integration (every run) ---
-ln -sfn "$APP_LINK" "$BIN_LINK"
+# Every step here is checked: the last line of this script claims they worked,
+# and a launcher that was never written used to be reported as installed.
+failed=false
+
+if ! ln -sfn "$APP_LINK" "$BIN_LINK"; then
+  warn "could not create the lm-studio command at $BIN_LINK"
+  failed=true
+fi
 
 if [[ ! -f "$ICON_FILE" ]]; then
   tmp="$(mktemp -d)"
   if (cd "$tmp" && "$APP_LINK" --appimage-extract "$ICON_IN_APPIMAGE" >/dev/null 2>&1) \
-     && [[ -f "$tmp/squashfs-root/$ICON_IN_APPIMAGE" ]]; then
-    cp "$tmp/squashfs-root/$ICON_IN_APPIMAGE" "$ICON_FILE"
+     && [[ -f "$tmp/squashfs-root/$ICON_IN_APPIMAGE" ]] \
+     && cp "$tmp/squashfs-root/$ICON_IN_APPIMAGE" "$ICON_FILE"; then
+    :
   else
     warn "Could not extract the icon - launcher will use a generic one."
   fi
@@ -88,7 +99,7 @@ fi
 
 # StartupWMClass matches the Wayland app id, which is also what the Hyprland
 # workspace rule in config/hypr/windowrules.lua keys on.
-cat > "$DESKTOP_FILE" <<EOF
+if ! cat > "$DESKTOP_FILE" <<EOF
 [Desktop Entry]
 Name=LM Studio
 GenericName=Large Language Model Studio
@@ -102,6 +113,15 @@ StartupNotify=true
 StartupWMClass=ai.elementlabs.lmstudio
 MimeType=x-scheme-handler/lmstudio;
 EOF
+then
+  warn "could not write the launcher to $DESKTOP_FILE"
+  failed=true
+fi
+
+if [[ "$failed" == true ]]; then
+  warn "LM Studio itself is at $APP_LINK, but its desktop integration is incomplete."
+  exit 1
+fi
 
 command -v update-desktop-database &>/dev/null \
   && update-desktop-database "$(dirname "$DESKTOP_FILE")" &>/dev/null

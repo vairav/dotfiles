@@ -6,7 +6,7 @@
 # Local-model tools (LM Studio, Ollama, Msty) are --stack localai.
 #
 # opencode is NOT here. On non-work machines mise owns it, together with pi and
-# ccs (config/mise/conf.d/ai-clis.toml), and the brew-autoupgrade job keeps it
+# ccs, and the brew-autoupgrade job keeps it
 # current. A brew copy next to that leaves two on PATH. Work machines do not get
 # the mise CLIs, so they get it from Brewfile.apps.work. The Antigravity CLI
 # (agy) is in Brewfile.ai.personal for non-work machines and --vendor gemini

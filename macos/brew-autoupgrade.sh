@@ -242,8 +242,8 @@ upgrade() {
   # npm backend needs.
   if command -v mise >/dev/null; then
     step "Upgrading mise tools"
-    # MISE_EXEC_AUTO_INSTALL=false: `mise exec` must not install missing global tools,
-    # such as the coding-agent CLIs that setup leaves off work machines.
+    # MISE_EXEC_AUTO_INSTALL=false: `mise exec` must not install missing global tools
+    # in the middle of an upgrade.
     run env MISE_EXEC_AUTO_INSTALL=false mise --cd "$HOME" exec -- mise --cd "$HOME" upgrade \
       || needs_you+=("mise tools (mise upgrade)")
   fi
@@ -266,13 +266,20 @@ upgrade() {
     PATH="$HOME/.local/share/mise/shims:$PATH" TERM="${TERM:-dumb}" "$c" "$ver" </dev/null >/dev/null 2>&1 || broken+=("$c")
   done
   # A tool the global mise config asks for but mise could not install (a failed
-  # upgrade rebuild, say) has no shim, so the loop above skips it: name it here. Not
-  # the coding-agent CLIs (ai-clis.toml): setup leaves those off work machines.
+  # upgrade rebuild, say) has no shim, so the loop above skips it: name it here.
+  # No ai-clis exception: the coding-agent CLIs moved to tag-personal in the vault,
+  # so a work machine has no ai-clis file and this list is right on every machine.
   if command -v mise >/dev/null; then
     local missing
     missing=$(mise --cd "$HOME" ls --global --missing --no-header 2>/dev/null |
-      awk '!/ai-clis\.toml/ {printf "%s ", $1}')
+      awk '{printf "%s ", $1}')
     [[ -n $missing ]] && broken+=("not installed by mise: ${missing% }")
+  fi
+  # A dead ai-clis.toml link (public pulled, vault not yet linked) leaves the
+  # seven coding-agent CLIs installed but unmanaged. Say so once with an alert
+  # instead of leaving their shims silently broken.
+  if [[ -L "$HOME/.config/mise/conf.d/ai-clis.toml" && ! -e "$HOME/.config/mise/conf.d/ai-clis.toml" ]]; then
+    broken+=("coding-agent CLIs (dead ai-clis.toml link, run the dotfiles installer)")
   fi
   for f in "$BREW_PREFIX"/bin/*; do
     [[ -f $f ]] || continue

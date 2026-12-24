@@ -8,8 +8,8 @@
 #
 # Runs after rcup, because mise reads each tool's options (uvx_args, extras) from
 # the linked files. Called by install.sh and by the vault's setup.sh. The
-# coding-agent CLIs (config/mise/conf.d/ai-clis.toml) are not installed here:
-# setup.sh installs them only on machines that are not work machines.
+# coding-agent CLIs live in tag-personal in the vault (not this repo), so a plain
+# mise install is right on every machine and they need no case here.
 #
 # Idempotent: mise skips what is already installed.
 

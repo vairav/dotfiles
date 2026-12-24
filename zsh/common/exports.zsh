@@ -9,7 +9,7 @@ export NVIM_APPNAME="nvim/lazyvim"
 export EDITOR=nvim
 export VISUAL=nvim
 
-# opencode: mise owns the binary (config/mise/conf.d/ai-clis.toml), so its
+# opencode: mise owns the binary, so its
 # own update check stays off.
 export OPENCODE_DISABLE_AUTOUPDATE=1
 

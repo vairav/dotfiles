@@ -500,13 +500,38 @@ install_macos() {
 cleanup_macos() {
     info "Checking for packages not in Brewfiles..."
 
-    # Create a combined Brewfile for cleanup
-    local combined_brewfile="/tmp/Brewfile.combined"
-    cat "$SCRIPT_DIR/macos/Brewfile."* > "$combined_brewfile" 2>/dev/null || true
+    # A combined Brewfile of this run's own, in a private file. A fixed path
+    # under /tmp lets a second checkout - or any other local process - replace
+    # the list between the preview and the removal, and a symlink planted there
+    # turns the write into an overwrite of whatever it points at.
+    local combined_brewfile
+    if ! combined_brewfile="$(mktemp "${TMPDIR:-/tmp}/Brewfile.combined.XXXXXX")"; then
+        warn "Could not create a private Brewfile - cleanup skipped"
+        return 1
+    fi
+
+    # A list that is missing or empty puts every installed package up for
+    # removal, so refusing to guess is the only safe answer.
+    local sources=("$SCRIPT_DIR"/macos/Brewfile.*)
+    if [[ ! -f ${sources[0]} ]] || ! cat "${sources[@]}" > "$combined_brewfile" ||
+       [[ ! -s $combined_brewfile ]]; then
+        warn "Could not build a combined Brewfile from $SCRIPT_DIR/macos - cleanup skipped"
+        rm -f "$combined_brewfile"
+        return 1
+    fi
 
     if [[ "$DRY_RUN" == "false" ]]; then
         info "Packages that would be removed:"
-        brew bundle cleanup --file="$combined_brewfile"
+        # With </dev/null brew only lists and exits 1 when there is something to
+        # remove. Accept that one exit code, and only with a "Would ..." list.
+        local preview rc=0
+        preview="$(brew bundle cleanup --file="$combined_brewfile" </dev/null)" || rc=$?
+        printf '%s\n' "$preview"
+        if [[ $rc -ne 0 && ( $rc -ne 1 || $preview != *"Would "* ) ]]; then
+            warn "The preview failed - nothing was removed"
+            rm -f "$combined_brewfile"
+            return 1
+        fi
         echo ""
         read -p "Remove these packages? [y/N] " -n 1 -r
         echo
@@ -515,7 +540,7 @@ cleanup_macos() {
         fi
     else
         debug "Would check: brew bundle cleanup --file=$combined_brewfile"
-        brew bundle cleanup --file="$combined_brewfile" 2>/dev/null || true
+        brew bundle cleanup --file="$combined_brewfile" </dev/null 2>/dev/null || true
     fi
 
     rm -f "$combined_brewfile"
@@ -658,11 +683,13 @@ install_pacman() {
         install_pkg_file "$SCRIPT_DIR/arch/devops.workstation.txt"
 
         # LM Studio ships as a self-updating AppImage, not an AUR package -
-        # see docs/arch.md. Needs fuse2 from ai.workstation.txt.
+        # see docs/arch.md. Needs fuse2 from ai.workstation.txt. Optional, so
+        # an incomplete desktop integration is reported and the install goes on.
         if [[ "$DRY_RUN" == "true" ]]; then
             echo "(dry-run: would run scripts/install-lmstudio-appimage.sh)"
         else
-            "$SCRIPT_DIR/../scripts/install-lmstudio-appimage.sh"
+            "$SCRIPT_DIR/../scripts/install-lmstudio-appimage.sh" ||
+                warn "LM Studio setup incomplete (see above)"
         fi
     fi
 

@@ -48,10 +48,12 @@ eval "$(bash -c '. "$RCRC" >/dev/null 2>&1
   printf "DIRS=%q\nACTIVE_TAGS=%q\nHOST=%q\nEFFECTIVE_EXCLUDES=%q\nEFFECTIVE_INCLUDES=%q\n" \
     "${DOTFILES_DIRS:-}" "${TAGS:-}" "${HOSTNAME:-}" "${EXCLUDES:-}" "${INCLUDES:-}"')"
 
-# Relies on rcrc loading ~/.rcrc.local with `source`; overriding the builtin
-# reads the base EXCLUDES in the same context ($HOME and $DOTFILES_DIRS).
-# An rcrc that does not load the local file yields no local tokens.
-eval "$(bash -c 'source() { :; }
+# Sources rcrc with . and source allowlisted for rcrc itself and stubbed for
+# anything it sources, so base EXCLUDES are read in the same context ($HOME and
+# $DOTFILES_DIRS) whether rcrc loads the local file with `.` or `source`.
+eval "$(bash -c '
+  function . { if [ "${1:-}" = "$RCRC" ]; then builtin . "$1"; fi; }
+  source() { if [ "${1:-}" = "$RCRC" ]; then builtin source "$1"; fi; }
   . "$RCRC" >/dev/null 2>&1
   printf "BASE_EXCLUDES=%q\n" "${EXCLUDES:-}"')"
 

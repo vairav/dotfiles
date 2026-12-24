@@ -60,7 +60,7 @@ DOTFILES_DIRS="$REPO"
 TAGS="$tags"
 HOSTNAME="testhost"
 EXCLUDES="$base_excludes"
-source "$LOCAL_FILE"
+. "$LOCAL_FILE"
 EOF
 }
 

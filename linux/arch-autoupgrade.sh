@@ -162,15 +162,31 @@ ack_news() {
 # of the given packages. The .SRCINFO has the variables already expanded.
 aur_source_hosts() {
   (($#)) || return 0
-  local query name base
+  local query packages name base metadata failed=0
   query="$(printf '&arg[]=%s' "$@" | sed 's/+/%2B/g')"
-  curl -fsS -m 30 "https://aur.archlinux.org/rpc/v5/info?${query#&}" |
-    jq -r '.results[] | "\(.Name) \(.PackageBase)"' |
-    while read -r name base; do
-      curl -fsS -m 30 "https://aur.archlinux.org/cgit/aur.git/plain/.SRCINFO?h=$base" |
-        sed -n 's/^[[:space:]]*source\(_[a-z0-9_]*\)\{0,1\} = //p' | grep -o '://[^/]*' |
-        sed 's#^://##; s#.*@##' | sort -u | sed "s/^/$name\t/"
-    done
+  packages=$(curl -gfsS -m 30 "https://aur.archlinux.org/rpc/v5/info?${query#&}" |
+    jq -er '.results[] | "\(.Name) \(.PackageBase)"') || return 1
+  # The RPC can omit a package. Check every requested name, including split
+  # packages. Seeding can still use valid rows from other foreign packages.
+  for name in "$@"; do
+    [[ "$name" =~ ^[a-zA-Z0-9@_+][a-zA-Z0-9@_+.-]*$ ]] || return 1
+    base=$(awk -v n="$name" '$1 == n {print $2}' <<< "$packages")
+    if [[ ! "$base" =~ ^[a-zA-Z0-9@_+.-]+$ || "$base" == null ]] ||
+      ! metadata=$(curl -fsS -m 30 "https://aur.archlinux.org/cgit/aur.git/plain/.SRCINFO?h=${base//+/%2B}") ||
+      ! grep -Fxq "pkgbase = $base" <<< "$metadata" ||
+      ! grep -Fxq "pkgname = $name" <<< "$metadata"; then
+      failed=1
+      continue
+    fi
+    # A valid local-only source list has no remote hosts.
+    awk -v name="$name" '
+      $1 ~ /^source(_[a-z0-9_]+)?$/ && $2 == "=" && match($0, "://[^/]+") {
+        host = substr($0, RSTART + 3, RLENGTH - 3)
+        sub(/^.*@/, "", host)
+        print name "\t" host
+      }' <<< "$metadata" | sort -u || return 1
+  done
+  return "$failed"
 }
 
 # Records today's download hosts for AUR packages that have no record yet.
@@ -189,14 +205,13 @@ seed_aur_hosts() {
 # that package never used before. Alerts once per package and new host set.
 AUR_SKIP=()
 check_aur_hosts() {
-  (($#)) || return 0
   local name host new
   local -A newhosts=()
   mkdir -p "$AUR_HOSTS"
   while IFS=$'\t' read -r name host; do
     [[ -n "$name" && -f "$AUR_HOSTS/$name" ]] || continue   # first sight: recorded after the upgrade
     grep -qxF "$host" "$AUR_HOSTS/$name" || newhosts[$name]+="$host "
-  done < <(aur_source_hosts "$@")
+  done <<< "$1"
   for name in "${!newhosts[@]}"; do
     new="${newhosts[$name]% }"
     AUR_SKIP+=("$name")
@@ -211,10 +226,11 @@ check_aur_hosts() {
 record_aur_hosts() {
   local name host skip=" ${AUR_SKIP[*]} "
   mkdir -p "$AUR_HOSTS"
-  aur_source_hosts "$@" | while IFS=$'\t' read -r name host; do
+  while IFS=$'\t' read -r name host; do
+    [[ -n "$name" ]] || continue
     [[ "$skip" == *" $name "* ]] && continue
     grep -qxF "$host" "$AUR_HOSTS/$name" 2>/dev/null || echo "$host" >>"$AUR_HOSTS/$name"
-  done
+  done <<< "$1"
 }
 
 approve_aur() {
@@ -225,6 +241,37 @@ approve_aur() {
     grep -qxF "$host" "$AUR_HOSTS/$name" 2>/dev/null || { echo "$host" >>"$AUR_HOSTS/$name"; log "$name: approved $host"; }
   done
   rm -f "${AUR_HOSTS:?}/${name:?}.alerted"
+}
+
+# Capture the producers' exit status before consuming their output. Only
+# record the hosts that passed this check, without fetching them again.
+upgrade_aur() {
+  local pending hosts pending_aur=() ignore_arg=()
+  if ! pending=$(runuser -u "$DESK_USER" -- env HOME="/home/$DESK_USER" yay -Qua |
+      awk 'NF {print $1}'); then
+    problems+=("AUR upgrade deferred because the update list failed")
+    alert WARN "AUR upgrade deferred because the update list failed"
+    return 0
+  fi
+  [[ -n "$pending" ]] || return 0
+  mapfile -t pending_aur <<< "$pending"
+  if ! hosts=$(aur_source_hosts "${pending_aur[@]}"); then
+    problems+=("AUR upgrade deferred because source metadata could not be verified")
+    alert WARN "AUR upgrade deferred because source metadata could not be verified"
+    return 0
+  fi
+  check_aur_hosts "$hosts"
+  if ((${#AUR_SKIP[@]})); then
+    ignore_arg=(--ignore "$(IFS=,; echo "${AUR_SKIP[*]}")")
+    problems+=("AUR apps held back for a new download site: ${AUR_SKIP[*]}")
+  fi
+  if runuser -u "$DESK_USER" -- env HOME="/home/$DESK_USER" \
+      yay -Sua --noconfirm --answerclean None --answerdiff None --answeredit None --removemake "${ignore_arg[@]}"; then
+    record_aur_hosts "$hosts"
+  else
+    problems+=("an AUR app failed to build or install")
+    alert WARN "an AUR app failed to build or install. journalctl -u arch-autoupgrade"
+  fi
 }
 
 # Desk-user programs still running files that an upgrade replaced.
@@ -309,20 +356,7 @@ run() {
   fi
 
   log "AUR apps"
-  local pending_aur=() ignore_arg=()
-  mapfile -t pending_aur < <(runuser -u "$DESK_USER" -- env HOME="/home/$DESK_USER" yay -Qua 2>/dev/null | awk '{print $1}')
-  check_aur_hosts "${pending_aur[@]}"
-  if ((${#AUR_SKIP[@]})); then
-    ignore_arg=(--ignore "$(IFS=,; echo "${AUR_SKIP[*]}")")
-    problems+=("AUR apps held back for a new download site: ${AUR_SKIP[*]}")
-  fi
-  if runuser -u "$DESK_USER" -- env HOME="/home/$DESK_USER" \
-      yay -Sua --noconfirm --answerclean None --answerdiff None --answeredit None --removemake "${ignore_arg[@]}"; then
-    record_aur_hosts "${pending_aur[@]}"
-  else
-    problems+=("an AUR app failed to build or install")
-    alert WARN "an AUR app failed to build or install. journalctl -u arch-autoupgrade"
-  fi
+  upgrade_aur
 
   local changed pacnew held new_held
   changed=$(tail -n +"$log_start" /var/log/pacman.log | grep -c -E '\[ALPM\] (upgraded|installed|downgraded)')

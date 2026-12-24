@@ -49,7 +49,6 @@ unset _p
 
 DOTFILES_REPO="https://github.com/vairav/dotfiles.git"
 DOTFILES_DIR="$HOME/workspace/dotfiles"
-BACKUP_DIR="$HOME/.backup/dotfiles-$(date +'%d%b%Y-%I%M%p')"
 
 # Colors
 RED='\033[0;31m'
@@ -62,53 +61,6 @@ info() { echo -e "${GREEN}==>${NC} $1"; }
 warn() { echo -e "${YELLOW}==>${NC} $1"; }
 error() { echo -e "${RED}==>${NC} $1"; exit 1; }
 prompt() { echo -e "${BLUE}==>${NC} $1"; }
-
-# Paths rcup is about to link, one per line, read from lsrc once. Called
-# directly, never in $(...), so the result stays set for the next call.
-RCM_DESTS=""
-RCM_DESTS_READ=false
-load_rcm_dests() {
-  [[ "$RCM_DESTS_READ" == true ]] && return 0
-  RCM_DESTS_READ=true
-  if command -v lsrc &>/dev/null; then
-    RCM_DESTS="$(RCRC="$DOTFILES_DIR/rcrc" lsrc 2>/dev/null | cut -d: -f1)"
-  fi
-  return 0
-}
-
-move_to_backup() {
-  local backup_path="$BACKUP_DIR${1#$HOME}"
-  mkdir -p "$(dirname "$backup_path")"
-  mv "$1" "$backup_path"
-  warn "Backed up $1"
-}
-
-# Back up what rcup would replace, and nothing else. rcm builds most folders as
-# real folders and links the files inside them, so moving such a folder whole on
-# every re-run took unmanaged files with it (LazyVim's lock files, 2026-10-31).
-# A path rcm links whole (a SYMLINK_DIRS folder such as a skill) still moves
-# whole. Inside any other folder only the real files rcup would overwrite move.
-# Without lsrc there is no way to tell, so the whole path moves as before.
-backup_if_exists() {
-  local target="$1" dests f
-  if [[ -L "$target" ]]; then
-    rm -f "$target"
-    return 0
-  fi
-  [[ -e "$target" ]] || return 0
-  load_rcm_dests
-  dests="$RCM_DESTS"
-  if [[ -z "$dests" ]] || grep -qxF "$target" <<<"$dests"; then
-    move_to_backup "$target"
-  elif [[ -d "$target" ]]; then
-    while IFS= read -r f; do
-      if [[ "$f" == "$target"/* && -e "$f" && ! -L "$f" ]]; then
-        move_to_backup "$f"
-      fi
-    done <<<"$dests"
-  fi
-  return 0
-}
 
 # Parse arguments
 PROFILE="desktop"
@@ -450,27 +402,6 @@ EOF
   echo ""
 }
 
-# Backup existing dotfiles before symlinking
-backup_existing() {
-  info "Checking for existing files to backup..."
-
-  # ml4w manages its own zshrc, kitty, alacritty - don't touch them
-  if [[ "$USE_ML4W" != "yes" ]]; then
-    backup_if_exists "$HOME/.zshrc"
-    backup_if_exists "$HOME/.config/kitty"
-    backup_if_exists "$HOME/.config/alacritty"
-  fi
-
-  backup_if_exists "$HOME/.gitconfig"
-  backup_if_exists "$HOME/.tmux.conf"
-  backup_if_exists "$HOME/.vimrc"
-  backup_if_exists "$HOME/.config/nvim"
-
-  if [[ -d "$BACKUP_DIR" ]]; then
-    info "Existing files backed up to $BACKUP_DIR"
-  fi
-}
-
 # Symlink dotfiles
 link_dotfiles() {
   if [[ "$SKIP_RCUP" == true ]]; then
@@ -491,6 +422,7 @@ link_dotfiles() {
     exit 1
   fi
 
+  RCRC="$DOTFILES_DIR/rcrc" bash "$DOTFILES_DIR/scripts/backup-rcm.sh" || return 1
   info "Symlinking dotfiles..."
   RCRC="$DOTFILES_DIR/rcrc" rcup -f
 }
@@ -609,7 +541,6 @@ main() {
   setup_dotfiles           # Clone/update repo (now we have package lists)
   install_packages         # Install packages (rcm comes from core.txt)
   setup_rcrc_local         # Configure rcm
-  backup_existing          # Backup existing dotfiles
   link_dotfiles            # Run rcup (rcm now installed); post-up hook syncs tmux plugins
   install_mise_mac_tools   # Python apps, uv, Deno and Go through mise (macOS)
   setup_machine_name       # Cross-OS hostname, only when --name was passed
@@ -617,12 +548,6 @@ main() {
 
   echo ""
   info "Done! Restart your terminal to apply changes."
-
-  if [[ -d "$BACKUP_DIR" ]]; then
-    echo ""
-    warn "Your existing dotfiles were backed up to:"
-    warn "  $BACKUP_DIR"
-  fi
 
   print_next_steps
 }

@@ -32,13 +32,41 @@ LABEL=local.vairav.sidebar-update
 PLIST=$HOME/Library/LaunchAgents/$LABEL.plist
 LOG=$HOME/Library/Logs/sidebar-update.log
 BIN_LINK=${SIDEBAR_BIN_LINK:-$HOME/.local/bin/tmux-agent-sidebar}
+LOCK=${SIDEBAR_LOCK:-$ROOT/update.lock}
+HAVE_LOCK=0
 
 say() { printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*"; }
 
+# One update at a time. Two runs that both read the previous installed tag race:
+# the slower one reaches `rm -rf releases/<tag>` after the faster one promoted
+# that tag, so it deletes the build `current` points at. mkdir is the lock here
+# because macOS ships no flock.
+take_lock() {
+  mkdir -p "$(dirname "$LOCK")"
+  if mkdir "$LOCK" 2>/dev/null; then HAVE_LOCK=1; return 0; fi
+  # A killed run leaves the directory behind. An hour is far past any fetch,
+  # patch and build, so a lock that old names no update that is still running.
+  if [[ -n $(find "$LOCK" -maxdepth 0 -mmin +60 2>/dev/null) ]] && rmdir "$LOCK" 2>/dev/null; then
+    say "broke a lock older than an hour"
+    if mkdir "$LOCK" 2>/dev/null; then HAVE_LOCK=1; return 0; fi
+  fi
+  say "another update holds $LOCK, this run does nothing"
+  return 1
+}
+
+release_lock() {
+  [[ $HAVE_LOCK == 1 ]] || return 0
+  HAVE_LOCK=0
+  rmdir "$LOCK" 2>/dev/null || say "could not release $LOCK"
+}
+
 installed_tag() { [[ -L $ROOT/current ]] && basename "$(readlink "$ROOT/current")" || echo none; }
 
+# Prints the newest release tag. Fails when the fetch fails: without that, the
+# tag list of the local clone survives a failed fetch and a stale tag reads as
+# the newest one, so the update reports "up to date" and checks as healthy.
 newest_tag() {
-  git -C "$SRC" fetch --quiet --tags --force origin
+  git -C "$SRC" fetch --quiet --tags --force origin || return 1
   git -C "$SRC" tag -l 'v[0-9]*' | sort -V | tail -1
 }
 
@@ -55,10 +83,22 @@ file_failure() { # tag reason
 }
 
 update() {
+  # Set here, not at the top: `--now` runs this in a pipeline subshell, which
+  # resets traps caught by the parent. No `||` after update_locked, which would
+  # turn off set -e for the whole function.
+  trap release_lock EXIT
+  trap 'release_lock; exit 130' INT TERM
+  take_lock || return 1
+  update_locked
+  release_lock
+}
+
+update_locked() {
   mkdir -p "$ROOT/releases"
   [[ -d $SRC/.git ]] || git clone --quiet "$REPO_URL" "$SRC"
   local tag cur dir
-  tag=$(newest_tag); cur=$(installed_tag)
+  if ! tag=$(newest_tag); then say "could not fetch the release tags"; return 1; fi
+  cur=$(installed_tag)
   [[ -n $tag ]] || { say "no release tags found"; return 1; }
   if [[ $tag == "$cur" ]]; then say "up to date at $tag"; return 0; fi
   say "installing $tag (was $cur)"
@@ -85,7 +125,8 @@ update() {
   if [[ $got != *"$want"* ]]; then
     say "built binary reports '$got', expected $want"; file_failure "$tag" "the built binary reports the wrong version"; return 1
   fi
-  ln -sfn "$dir" "$ROOT/current.new" && mv -fh "$ROOT/current.new" "$ROOT/current"
+  ln -sfn "$dir" "$ROOT/current.new"
+  mv -fh "$ROOT/current.new" "$ROOT/current"
   mkdir -p "$(dirname "$BIN_LINK")"
   ln -sfn "$ROOT/current/target/release/tmux-agent-sidebar" "$BIN_LINK"
   say "installed $tag"
@@ -101,7 +142,11 @@ case ${1:-} in
   --now) update 2>&1 | tee -a "$LOG" ;;
   --check)
     [[ -d $SRC/.git ]] || { echo "not installed yet (no clone at $SRC)"; exit 0; }
-    echo "installed: $(installed_tag)   newest: $(newest_tag)" ;;
+    if ! newest=$(newest_tag); then
+      echo "installed: $(installed_tag)   newest: unknown, the tag fetch failed" >&2
+      exit 1
+    fi
+    echo "installed: $(installed_tag)   newest: $newest" ;;
   --install)
     mkdir -p "$(dirname "$PLIST")"
     cat >"$PLIST" <<PL

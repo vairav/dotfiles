@@ -162,8 +162,9 @@ for c in json.load(sys.stdin)["casks"]:
 
 # Puts what brew said about a failed cleanup on one line: the Error lines with the indented
 # paths under them, and the last "Permission denied" warning. $1 is the size of the log
-# before the cleanup started.
+# before the cleanup started, empty when it is not known. Never fails, at most 400 characters.
 cleanup_error() {
+  [[ -n "$1" ]] || { echo "the log could not be read"; return 0; }
   tail -c +"$(($1 + 1))" "$LOG" | LC_ALL=C sed $'s/\x1b\\[[0-9;]*m//g; s/\r//g' | LC_ALL=C awk '
     /Error:/ { sub(/.*Error:/, "Error:"); err = err (err ? " " : "") $0; more = 1; next }
     more && /^  / { sub(/^ +/, ""); err = err " " $0; next }
@@ -171,8 +172,9 @@ cleanup_error() {
     /Warning: Permission denied/ { sub(/.*Warning:/, "Warning:"); warn = $0 }
     END {
       out = err (err && warn ? "; " : "") warn
-      print out ? out : "brew printed no Error line"
-    }'
+      if (length(out) > 400) out = substr(out, 1, 400) " ..."
+      print out ? out : "no Error line found in the log"
+    }' || echo "the log could not be read"
 }
 
 # Trusts only can1357/tap/omp, and only where omp is installed. Homebrew 6+ refuses to
@@ -285,7 +287,7 @@ upgrade() {
 
   step "Removing old versions"
   local cleanup_offset cleanup_rc=0
-  cleanup_offset=$(stat -f %z "$LOG")
+  cleanup_offset=$(stat -f %z "$LOG") || cleanup_offset=""  # only for the log line below
   run brew cleanup --prune=30 || cleanup_rc=$?
   (( cleanup_rc == 0 )) ||
     log "cleanup failed (not fatal, exit $cleanup_rc): $(cleanup_error "$cleanup_offset")"
@@ -361,6 +363,9 @@ install_agent() {
     <key>Minute</key>
     <integer>$MINUTE</integer>
   </dict>
+  <!-- Without this, launchd closes the failure dialog the moment the script ends. -->
+  <key>AbandonProcessGroup</key>
+  <true/>
   <key>StandardOutPath</key>
   <string>$LOG</string>
   <key>StandardErrorPath</key>

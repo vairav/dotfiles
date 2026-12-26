@@ -6,7 +6,7 @@
 # more days old, so a missed or failed evening is retried the next evening.
 #
 # Per evening tick:
-#   last good run under 3 days ago -> nothing, silently
+#   last good run under 3 days ago -> nothing but the start and end lines in the log
 #   fired outside 18:30-19:15      -> no upgrade (the Mac slept through 18:35 and
 #                                     launchd fired on wake); notify and leave it
 #                                     to the next evening
@@ -30,6 +30,10 @@
 # retries. A single tool or app that fails (a link conflict, a password) does not
 # stop the rest; it is named under "Needs you" in a dialog, because a retry would
 # hit the same problem. `--now` runs it by hand at any time and counts as a good run.
+#
+# Log: every start writes a "start:" line at once and every end writes an "end:" line with
+# the reason and the exit code, a skipped evening included. A "start:" line with no "end:"
+# line after it means the run is still going or was killed outright.
 #
 # On screen: every run posts a notification when it starts (what it is about to
 # upgrade) and when it ends. Run from a terminal, it also shows each step and
@@ -70,6 +74,22 @@ STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/brew-autoupgrade"
 LAST_GOOD="$STATE_DIR/last-good"
 LOG="$HOME/Library/Logs/brew-autoupgrade.log"
 
+log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >>"$LOG"; }
+
+# The start line comes before anything that can fail, and the traps make sure that every
+# way out leaves a reason. REASON keeps its first value when a command fails under set -e.
+REASON="stopped on an error"
+finish() {
+  local rc=$?
+  log "end: $REASON (exit $rc)"
+}
+mkdir -p "$(dirname "$LOG")"
+log "start: ${1:-scheduled} (pid $$)"
+trap finish EXIT
+trap 'REASON="stopped by SIGHUP"; exit 129' HUP
+trap 'REASON="stopped by SIGINT"; exit 130' INT
+trap 'REASON="stopped by SIGTERM"; exit 143' TERM
+
 if [[ -n "${BAU_NOW:-}" ]]; then
   NOW=$(date -j -f "%Y-%m-%d %H:%M" "$BAU_NOW" +%s)
 else
@@ -79,8 +99,6 @@ HHMM=$(date -r "$NOW" +%H%M)
 
 # True when a person started this from a terminal (launchd gives no terminal).
 interactive() { [[ -t 1 ]]; }
-
-log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >>"$LOG"; }
 
 # A step line: logged, and printed in bold when run from a terminal.
 step() {
@@ -142,6 +160,21 @@ for c in json.load(sys.stdin)["casks"]:
   return 1
 }
 
+# Puts what brew said about a failed cleanup on one line: the Error lines with the indented
+# paths under them, and the last "Permission denied" warning. $1 is the size of the log
+# before the cleanup started.
+cleanup_error() {
+  tail -c +"$(($1 + 1))" "$LOG" | LC_ALL=C sed $'s/\x1b\\[[0-9;]*m//g; s/\r//g' | LC_ALL=C awk '
+    /Error:/ { sub(/.*Error:/, "Error:"); err = err (err ? " " : "") $0; more = 1; next }
+    more && /^  / { sub(/^ +/, ""); err = err " " $0; next }
+    { more = 0 }
+    /Warning: Permission denied/ { sub(/.*Warning:/, "Warning:"); warn = $0 }
+    END {
+      out = err (err && warn ? "; " : "") warn
+      print out ? out : "brew printed no Error line"
+    }'
+}
+
 # Trusts only can1357/tap/omp, and only where omp is installed. Homebrew 6+ refuses to
 # load an untrusted formula, and an untrusted installed formula makes `brew outdated`
 # fail for every formula. Trust lives in trust.json by formula name and survives
@@ -167,6 +200,7 @@ upgrade() {
   step "Updating the Homebrew package lists"
   if ! run brew update; then
     log "brew update failed"
+    REASON="brew update failed, nothing upgraded"
     alert "Upgrade did not run: brew update failed. Run brew-autoupgrade.sh --now, or it retries tomorrow at 18:35. Log: $LOG"
     return 1
   fi
@@ -182,6 +216,7 @@ upgrade() {
   if ! outdated_formulae=$(brew outdated --formula --json=v2 | jq -r '.formulae[] | select(.pinned | not) | .name') ||
      ! outdated_casks=$(brew outdated --cask --json=v2 | jq -r '.casks[] | select(.pinned | not) | .name'); then
     log "brew outdated failed"
+    REASON="brew outdated failed, nothing upgraded"
     alert "Upgrade did not run: brew outdated failed. Run brew-autoupgrade.sh --now, or it retries tomorrow at 18:35. Log: $LOG"
     return 1
   fi
@@ -249,7 +284,11 @@ upgrade() {
   fi
 
   step "Removing old versions"
-  run brew cleanup --prune=30 || log "cleanup failed (not fatal)"
+  local cleanup_offset cleanup_rc=0
+  cleanup_offset=$(stat -f %z "$LOG")
+  run brew cleanup --prune=30 || cleanup_rc=$?
+  (( cleanup_rc == 0 )) ||
+    log "cleanup failed (not fatal, exit $cleanup_rc): $(cleanup_error "$cleanup_offset")"
   echo "$NOW" >"$LAST_GOOD"
 
   # Smoke test after upgrades and cleanup: every mise-owned tool still starts,
@@ -335,17 +374,24 @@ EOF
 }
 
 case "${1:-}" in
-  --now)       upgrade ;;
-  --check)     echo "$(decide) (last good run $(hours_since_good)h ago, time $HHMM)" ;;
-  --install)   install_agent ;;
-  --uninstall) launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true; rm -f "$PLIST" ;;
+  --now)       upgrade; REASON="upgrade finished" ;;
+  --check)     echo "$(decide) (last good run $(hours_since_good)h ago, time $HHMM)"
+               REASON="check only" ;;
+  --install)   install_agent; REASON="installed the LaunchAgent" ;;
+  --uninstall) launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true; rm -f "$PLIST"
+               REASON="removed the LaunchAgent" ;;
   "")
-    case "$(decide)" in
-      skip-recent) ;;
+    decision=$(decide)
+    case "$decision" in
+      skip-recent)
+        REASON="skipped, last good run $(hours_since_good)h ago and the interval is ${INTERVAL_HOURS}h" ;;
       missed-window)
         log "fired at $HHMM, outside the evening window"
-        alert "Upgrade skipped: the Mac was asleep at 18:35. Run brew-autoupgrade.sh --now, or it retries tomorrow at 18:35." ;;
-      run) upgrade ;;
+        alert "Upgrade skipped: the Mac was asleep at 18:35. Run brew-autoupgrade.sh --now, or it retries tomorrow at 18:35."
+        REASON="skipped, fired at $HHMM outside the evening window" ;;
+      run) upgrade; REASON="upgrade finished" ;;
+      *) REASON="no decision from decide"; exit 1 ;;
     esac ;;
-  *) echo "usage: $(basename "$0") [--now|--check|--install|--uninstall]" >&2; exit 2 ;;
+  *) echo "usage: $(basename "$0") [--now|--check|--install|--uninstall]" >&2
+     REASON="unknown argument"; exit 2 ;;
 esac

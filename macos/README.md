@@ -101,6 +101,9 @@ LaunchAgent `local.vairav.brew-autoupgrade`.
 - Every run posts a notification when it starts, naming how many tools and apps it will
   upgrade. Run from a terminal, it also shows each step and Homebrew's own output and progress
   bars live, and a cask that needs your password asks for it there.
+- Every start writes a `start:` line to the log and every end writes an `end:` line with the
+  reason and the exit code, so an evening that did nothing says why. A failed cleanup is
+  reported in one line with Homebrew's own error.
 - A good run ends with one notification. A failure, or a tick that fired late because the Mac
   slept through 18:35, shows a dialog that stays until you click OK.
 - `--now` runs it by hand and counts as a good run. `--check` prints what the next tick would

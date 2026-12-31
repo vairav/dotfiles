@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# resume-here NAME SESSION_ID DIR [claude flags...]
+# Reopens a Claude Code conversation by its id in this pane. It sends no message, so it costs
+# nothing until someone types. Within an hour of the last request the prompt cache is reused,
+# when the flags are the same as before.
+set -u
+name=$1 id=$2 dir=$3; shift 3
+cd "$dir" || exit 1
+inbox=~/workspace/labs/tools/nats-bus/bin/nats-inbox  # the optional terminal bus, as `term` starts it
+listener=""
+if [[ $name != - ]]; then
+  tmux select-pane -t "$TMUX_PANE" -T "${name//\#/##}"
+  set -- -n "$name" "$@"
+  if [[ -x $inbox ]]; then
+    export NATS_TERMINAL=$name NATS_HARNESS=claude
+    tmux set-option -p -t "$TMUX_PANE" @term 1
+    NATS_INBOX_PARENT=$$ /usr/bin/python3 -c 'import os,sys; os.setpgid(0,0); os.execvp(sys.argv[1], sys.argv[1:])' \
+      "$inbox" "$name" >/dev/null 2>&1 &
+    listener=$!
+    trap 'kill -TERM -- "-$listener" 2>/dev/null' EXIT
+  fi
+fi
+claude --resume "$id" "$@"
